@@ -1,253 +1,948 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>UP Vision Inventory - Mr. Puffs</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mr. Puffs Dessert Bar - Inventory</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  .img-wrap{position:relative}
+  .low-img{outline:4px solid #dc2626;outline-offset:-4px}
+  .low-img::after{content:'';position:absolute;inset:0;background:rgba(220,38,38,.30);pointer-events:none}
+  .low-img img{filter:saturate(.6)}
+  @keyframes pulseRed{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.45)}50%{box-shadow:0 0 0 6px rgba(220,38,38,0)}}
+  .low-card{border-color:#dc2626!important;animation:pulseRed 2.2s infinite}
+  .line-clamp-2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .toast{transition:opacity .3s, transform .3s}
+  @media print{header,.no-print{display:none!important}body{background:#fff}}
+</style>
 </head>
 <body class="bg-gray-100 text-gray-800 font-sans antialiased min-h-screen">
 
-  <header class="bg-amber-600 text-white p-4 shadow-md sticky top-0 z-10 flex justify-between items-center">
+<header class="bg-amber-600 text-white px-4 py-3 shadow-md sticky top-0 z-30">
+  <div class="max-w-6xl mx-auto flex flex-wrap gap-3 justify-between items-center">
     <div>
-      <h1 class="text-xl font-bold tracking-wide"><i class="fa-solid font-black fa-boxes-stacked mr-2"></i> UP Vision</h1>
-      <p class="text-xs text-amber-100">Mr. Puffs Store Room Inventory</p>
+      <h1 class="text-xl font-bold tracking-wide"><i class="fa-solid fa-boxes-stacked mr-2"></i>Mr. Puffs Inventory</h1>
+      <p class="text-xs text-amber-100">Dessert Bar Store Room · <span id="sync-status">Saved on this device</span></p>
     </div>
-    <div class="flex gap-2">
-      <button onclick="switchTab('inventory')" id="tab-inv-btn" class="px-4 py-2 bg-amber-700 rounded-lg text-sm font-semibold hover:bg-amber-800">Inventory</button>
-      <button onclick="switchTab('add-product')" id="tab-add-btn" class="px-4 py-2 bg-amber-500 rounded-lg text-sm font-semibold hover:bg-amber-800">Add Item</button>
+    <nav class="flex gap-2 flex-wrap">
+      <button data-tab="inventory" class="tab-btn px-3 py-2 rounded-lg text-sm font-semibold"><i class="fa-solid fa-table-cells-large mr-1"></i>Inventory</button>
+      <button data-tab="cart" class="tab-btn px-3 py-2 rounded-lg text-sm font-semibold relative"><i class="fa-solid fa-cart-shopping mr-1"></i>Order Cart
+        <span id="cart-badge" class="absolute -top-2 -right-2 bg-red-600 text-white text-[11px] font-bold rounded-full min-w-[20px] h-5 px-1 flex items-center justify-center">0</span></button>
+      <button data-tab="import" class="tab-btn px-3 py-2 rounded-lg text-sm font-semibold"><i class="fa-solid fa-file-import mr-1"></i>Add / Import</button>
+      <button data-tab="admin" class="tab-btn px-3 py-2 rounded-lg text-sm font-semibold"><i class="fa-solid fa-lock mr-1"></i>Admin</button>
+    </nav>
+  </div>
+</header>
+
+<main class="p-4 max-w-6xl mx-auto">
+
+  <!-- ============ INVENTORY ============ -->
+  <section id="view-inventory">
+    <div class="grid grid-cols-3 gap-3 mb-4">
+      <div class="bg-white rounded-xl shadow-sm p-3"><p class="text-xs text-gray-500">Products</p><p id="stat-total" class="text-2xl font-black">0</p></div>
+      <button id="stat-low-btn" class="bg-white rounded-xl shadow-sm p-3 text-left border-2 border-red-200 hover:bg-red-50"><p class="text-xs text-red-600 font-semibold">Low stock</p><p id="stat-low" class="text-2xl font-black text-red-600">0</p></button>
+      <button data-tab="cart" class="bg-white rounded-xl shadow-sm p-3 text-left hover:bg-amber-50"><p class="text-xs text-gray-500">In order cart</p><p id="stat-cart" class="text-2xl font-black text-amber-700">0</p></button>
     </div>
-  </header>
+    <div class="flex flex-col md:flex-row gap-3 mb-4">
+      <div class="relative flex-grow">
+        <i class="fa-solid fa-search absolute left-3 top-3.5 text-gray-400"></i>
+        <input type="text" id="search-input" placeholder="Search product, brand or description..." class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-amber-500 outline-none">
+      </div>
+      <select id="cat-filter" class="py-3 px-3 border border-gray-300 rounded-xl shadow-sm bg-white font-semibold md:w-64"></select>
+      <select id="status-filter" class="py-3 px-3 border border-gray-300 rounded-xl shadow-sm bg-white md:w-44">
+        <option value="all">All items</option>
+        <option value="low">Low stock only</option>
+        <option value="ok">In stock only</option>
+        <option value="Niraj">Order for Niraj</option>
+        <option value="Sagar">Order for Sagar</option>
+      </select>
+    </div>
+    <div id="product-list"></div>
+  </section>
 
-  <main class="p-4 max-w-5xl mx-auto">
-    
-    <section id="view-inventory">
-      <div class="flex flex-col sm:flex-row gap-3 mb-4">
-        <div class="relative flex-grow">
-          <i class="fa-solid fa-search absolute left-3 top-3.5 text-gray-400"></i>
-          <input type="text" id="search-input" onkeyup="filterProducts()" placeholder="Search product name or category..." 
-                 class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-amber-500 outline-none text-base">
+  <!-- ============ CART ============ -->
+  <section id="view-cart" class="hidden">
+    <div class="flex flex-wrap justify-between items-center gap-2 mb-4 no-print">
+      <div>
+        <h2 class="text-xl font-bold"><i class="fa-solid fa-cart-shopping text-amber-600 mr-2"></i>Order Cart</h2>
+        <p class="text-sm text-gray-500">Items at or below their minimum are added automatically. Suggested qty = Max − In stock.</p>
+      </div>
+      <div class="flex gap-2">
+        <button id="cart-export" class="px-3 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold"><i class="fa-solid fa-file-excel mr-1"></i>Export Excel</button>
+        <button onclick="window.print()" class="px-3 py-2 bg-gray-700 text-white rounded-lg text-sm font-semibold"><i class="fa-solid fa-print mr-1"></i>Print</button>
+      </div>
+    </div>
+    <div id="cart-content"></div>
+  </section>
+
+  <!-- ============ IMPORT ============ -->
+  <section id="view-import" class="hidden space-y-5">
+    <div class="bg-white p-5 rounded-2xl shadow">
+      <div class="flex flex-wrap justify-between gap-2 items-center">
+        <h2 class="text-lg font-bold"><i class="fa-solid fa-plus text-amber-600 mr-2"></i>Add one product</h2>
+        <button id="add-product-btn" class="px-4 py-2 bg-amber-600 text-white rounded-lg font-semibold"><i class="fa-solid fa-plus mr-1"></i>New product</button>
+      </div>
+    </div>
+
+    <div class="bg-white p-5 rounded-2xl shadow">
+      <h2 class="text-lg font-bold mb-1"><i class="fa-solid fa-file-import text-amber-600 mr-2"></i>Import products from Excel / CSV</h2>
+      <p class="text-sm text-gray-500 mb-3">Columns (any order): <b>Product Name</b>, Category, Description, <b>Image Link</b>, Quantity, <b>Min Quantity</b>, <b>Max Quantity</b>, <b>Order For</b> (Niraj or Sagar), Unit, Brand, Format.
+        A row with only one word in it (like your yellow highlighted rows) becomes the category for the rows below it.</p>
+      <div class="flex flex-wrap gap-3 items-center mb-3">
+        <input type="file" id="import-file" accept=".xlsx,.xls,.csv" class="text-sm">
+        <label class="text-sm"><input type="radio" name="import-mode" value="merge" checked> Update existing &amp; add new</label>
+        <label class="text-sm"><input type="radio" name="import-mode" value="replace"> Replace all products</label>
+        <button id="template-btn" class="px-3 py-2 bg-gray-100 border rounded-lg text-sm font-semibold"><i class="fa-solid fa-download mr-1"></i>Download template</button>
+        <button id="export-inv-btn" class="px-3 py-2 bg-gray-100 border rounded-lg text-sm font-semibold"><i class="fa-solid fa-file-excel mr-1"></i>Export current inventory</button>
+      </div>
+      <div id="import-preview"></div>
+    </div>
+
+    <div class="bg-white p-5 rounded-2xl shadow">
+      <h2 class="text-lg font-bold mb-1"><i class="fa-solid fa-images text-amber-600 mr-2"></i>Upload many product photos to GitHub</h2>
+      <p class="text-sm text-gray-500 mb-3">Pick several photos. Each one is matched to a product by its file name (for example <i>puffs-spread-lotus.jpg</i>). Check the matches, then upload. GitHub must be set up in Admin.</p>
+      <input type="file" id="bulk-images" accept="image/*" multiple class="text-sm mb-3">
+      <div id="bulk-list" class="space-y-2"></div>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN ============ -->
+  <section id="view-admin" class="hidden">
+    <div id="admin-locked" class="max-w-sm mx-auto bg-white p-6 rounded-2xl shadow text-center">
+      <i class="fa-solid fa-lock text-4xl text-amber-600 mb-3"></i>
+      <h2 class="text-lg font-bold mb-3">Admin</h2>
+      <input type="password" id="admin-pass" inputmode="numeric" placeholder="Password" class="w-full p-3 border rounded-lg text-center text-lg mb-3">
+      <button id="admin-login" class="w-full py-3 bg-amber-600 text-white font-bold rounded-xl">Unlock</button>
+      <p id="admin-err" class="text-red-600 text-sm mt-2 hidden">Wrong password</p>
+    </div>
+
+    <div id="admin-panel" class="hidden space-y-5">
+      <div class="flex justify-between items-center">
+        <h2 class="text-xl font-bold"><i class="fa-solid fa-gear text-amber-600 mr-2"></i>Admin</h2>
+        <button id="admin-logout" class="px-3 py-2 bg-gray-200 rounded-lg text-sm font-semibold"><i class="fa-solid fa-lock mr-1"></i>Lock</button>
+      </div>
+
+      <div class="bg-white p-5 rounded-2xl shadow">
+        <h3 class="font-bold mb-1"><i class="fa-brands fa-github mr-2"></i>GitHub settings</h3>
+        <p class="text-sm text-gray-500 mb-3">Photos you upload are saved in this repository, and the inventory can be saved there too so every device sees the same stock.
+          Use a <b>public</b> repository so the photo links work for everyone. Create a fine-grained token with <b>Contents: Read and write</b> on that one repository.
+          These settings are stored only in this browser.</p>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="text-sm font-medium">GitHub username / owner<input id="gh-owner" class="w-full p-2 border rounded-lg mt-1" placeholder="your-username"></label>
+          <label class="text-sm font-medium">Repository name<input id="gh-repo" class="w-full p-2 border rounded-lg mt-1" placeholder="puffs-inventory"></label>
+          <label class="text-sm font-medium">Branch<input id="gh-branch" class="w-full p-2 border rounded-lg mt-1" placeholder="main"></label>
+          <label class="text-sm font-medium">Photo folder<input id="gh-folder" class="w-full p-2 border rounded-lg mt-1" placeholder="images"></label>
+          <label class="text-sm font-medium">Inventory data file<input id="gh-datapath" class="w-full p-2 border rounded-lg mt-1" placeholder="data/inventory.json"></label>
+          <label class="text-sm font-medium">Personal access token<input id="gh-token" type="password" class="w-full p-2 border rounded-lg mt-1" placeholder="github_pat_..."></label>
         </div>
-        <div class="flex bg-gray-200 p-1 rounded-xl">
-          <button id="mode-out" onclick="setMode('REMOVE')" class="flex-1 py-2 px-4 rounded-lg font-bold text-sm bg-red-600 text-white shadow">
-            <i class="fa-solid fa-minus-circle mr-1"></i> Stock Out
-          </button>
-          <button id="mode-in" onclick="setMode('ADD')" class="flex-1 py-2 px-4 rounded-lg font-bold text-sm text-gray-600">
-            <i class="fa-solid fa-plus-circle mr-1"></i> Stock In
-          </button>
+        <label class="flex items-center gap-2 mt-3 text-sm"><input type="checkbox" id="gh-autosync"> Auto-save inventory to GitHub after every change, and load the latest copy when the page opens</label>
+        <div class="flex flex-wrap gap-2 mt-4">
+          <button id="gh-save" class="px-4 py-2 bg-amber-600 text-white rounded-lg font-semibold">Save settings</button>
+          <button id="gh-test" class="px-4 py-2 bg-gray-700 text-white rounded-lg font-semibold">Test connection</button>
+          <button id="gh-push" class="px-4 py-2 bg-green-600 text-white rounded-lg font-semibold"><i class="fa-solid fa-cloud-arrow-up mr-1"></i>Save inventory to GitHub</button>
+          <button id="gh-pull" class="px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold"><i class="fa-solid fa-cloud-arrow-down mr-1"></i>Load inventory from GitHub</button>
+        </div>
+        <p id="gh-msg" class="text-sm mt-3"></p>
+      </div>
+
+      <div class="bg-white p-5 rounded-2xl shadow">
+        <h3 class="font-bold mb-3"><i class="fa-solid fa-user-tag mr-2 text-amber-600"></i>Set "Order For" for a whole category</h3>
+        <div class="flex flex-wrap gap-2">
+          <select id="bulk-cat" class="p-2 border rounded-lg"></select>
+          <select id="bulk-person" class="p-2 border rounded-lg"><option>Niraj</option><option>Sagar</option></select>
+          <button id="bulk-assign" class="px-4 py-2 bg-amber-600 text-white rounded-lg font-semibold">Apply</button>
         </div>
       </div>
 
-      <div id="product-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-        <div class="col-span-full text-center py-12 text-gray-500">Loading live inventory...</div>
+      <div class="bg-white p-5 rounded-2xl shadow">
+        <h3 class="font-bold mb-3"><i class="fa-solid fa-sliders mr-2 text-amber-600"></i>Set Min / Max for a whole category</h3>
+        <div class="flex flex-wrap gap-2 items-center">
+          <select id="mm-cat" class="p-2 border rounded-lg"></select>
+          <label class="text-sm">Min <input id="mm-min" type="number" min="0" class="w-20 p-2 border rounded-lg"></label>
+          <label class="text-sm">Max <input id="mm-max" type="number" min="0" class="w-20 p-2 border rounded-lg"></label>
+          <button id="mm-apply" class="px-4 py-2 bg-amber-600 text-white rounded-lg font-semibold">Apply</button>
+        </div>
       </div>
-    </section>
 
-    <section id="view-add-product" class="hidden max-w-lg mx-auto bg-white p-6 rounded-2xl shadow-md">
-      <h2 class="text-lg font-bold mb-4 border-b pb-2"><i class="fa-solid fa-plus mr-2 text-amber-600"></i>Add New Item to Inventory</h2>
-      <form id="add-product-form" onsubmit="handleAddProduct(event)" class="space-y-4">
-        <div>
-          <label class="block text-sm font-medium text-gray-700">Product Name</label>
-          <input type="text" id="new-name" required class="w-full p-3 border border-gray-300 rounded-lg focus:ring-amber-500">
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-700">Category</label>
-          <input type="text" id="new-category" placeholder="e.g. Toppings, Packaging, Beverage" required class="w-full p-3 border border-gray-300 rounded-lg">
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-sm font-medium text-gray-700">Initial Stock</label>
-            <input type="number" id="new-stock" value="0" required class="w-full p-3 border border-gray-300 rounded-lg">
+      <div class="bg-white p-5 rounded-2xl shadow">
+        <h3 class="font-bold mb-3"><i class="fa-solid fa-clock-rotate-left mr-2 text-amber-600"></i>Recent stock changes</h3>
+        <div id="log-list" class="text-sm max-h-72 overflow-auto"></div>
+      </div>
+
+      <div class="bg-white p-5 rounded-2xl shadow border border-red-200">
+        <h3 class="font-bold mb-2 text-red-700">Reset</h3>
+        <p class="text-sm text-gray-500 mb-3">Put back the original product list from the Excel file. Your current stock, photos and cart on this device are replaced.</p>
+        <button id="reset-btn" class="px-4 py-2 bg-red-600 text-white rounded-lg font-semibold">Reset to original list</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============ PRODUCT MODAL ============ -->
+<div id="product-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-start justify-center z-50 p-4 overflow-auto">
+  <div class="bg-white rounded-2xl p-5 w-full max-w-lg shadow-2xl my-6">
+    <div class="flex justify-between items-center mb-4">
+      <h3 id="pm-title" class="font-bold text-lg">Edit product</h3>
+      <button data-close="product-modal" class="text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+    </div>
+    <form id="product-form" class="space-y-3">
+      <label class="block text-sm font-medium">Product name<input id="pm-name" required class="w-full p-2 border rounded-lg mt-1"></label>
+      <label class="block text-sm font-medium">Category<select id="pm-category" class="w-full p-2 border rounded-lg mt-1"></select></label>
+      <input id="pm-newcat" placeholder="New category name" class="w-full p-2 border rounded-lg hidden">
+      <label class="block text-sm font-medium">Description<textarea id="pm-desc" rows="2" class="w-full p-2 border rounded-lg mt-1" placeholder="Notes, what it is used for..."></textarea></label>
+      <div class="grid grid-cols-3 gap-2">
+        <label class="text-sm font-medium">Brand<input id="pm-brand" class="w-full p-2 border rounded-lg mt-1"></label>
+        <label class="text-sm font-medium">Pack size<input id="pm-format" class="w-full p-2 border rounded-lg mt-1"></label>
+        <label class="text-sm font-medium">Unit<input id="pm-unit" class="w-full p-2 border rounded-lg mt-1" placeholder="Case"></label>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <label class="text-sm font-medium">In stock<input id="pm-stock" type="number" min="0" class="w-full p-2 border rounded-lg mt-1"></label>
+        <label class="text-sm font-medium">Min qty<input id="pm-min" type="number" min="0" class="w-full p-2 border rounded-lg mt-1"></label>
+        <label class="text-sm font-medium">Max qty<input id="pm-max" type="number" min="0" class="w-full p-2 border rounded-lg mt-1"></label>
+      </div>
+      <label class="block text-sm font-medium">Order for<select id="pm-orderfor" class="w-full p-2 border rounded-lg mt-1"><option>Niraj</option><option>Sagar</option></select></label>
+      <div class="border rounded-xl p-3 bg-gray-50">
+        <p class="text-sm font-medium mb-2">Photo</p>
+        <div class="flex gap-3 items-start">
+          <div id="pm-preview" class="w-24 h-24 rounded-lg bg-amber-50 overflow-hidden flex items-center justify-center shrink-0"></div>
+          <div class="flex-grow space-y-2">
+            <input id="pm-image" placeholder="Paste image link (https://...)" class="w-full p-2 border rounded-lg text-sm">
+            <div class="flex flex-wrap gap-2">
+              <button type="button" id="pm-camera-btn" class="px-3 py-2 bg-gray-800 text-white rounded-lg text-sm font-semibold"><i class="fa-solid fa-camera mr-1"></i>Take photo &amp; upload to GitHub</button>
+              <label class="px-3 py-2 bg-gray-200 text-gray-800 rounded-lg text-sm font-semibold cursor-pointer"><i class="fa-solid fa-image mr-1"></i>Choose from gallery
+                <input id="pm-file" type="file" accept="image/*" class="hidden"></label>
+              <input id="pm-camera" type="file" accept="image/*" capture="environment" class="hidden">
+            </div>
+            <p id="pm-upmsg" class="text-xs text-gray-500"></p>
           </div>
-          <div>
-            <label class="block text-sm font-medium text-gray-700">Unit Type</label>
-            <input type="text" id="new-unit" placeholder="e.g. Box, Can, Kg" required class="w-full p-3 border border-gray-300 rounded-lg">
-          </div>
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-gray-700">Image URL</label>
-          <input type="url" id="new-image" placeholder="https://..." class="w-full p-3 border border-gray-300 rounded-lg">
-        </div>
-        <button type="submit" id="save-btn" class="w-full py-3 bg-amber-600 text-white font-bold rounded-xl shadow-lg hover:bg-amber-700">Save Product</button>
-      </form>
-    </section>
-
-  </main>
-
-  <div id="qty-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden flex items-center justify-center z-50 p-4">
-    <div class="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-      <div class="flex justify-between items-center mb-4">
-        <h3 id="modal-title" class="font-bold text-lg text-gray-900">Adjust Quantity</h3>
-        <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
-      </div>
-      
-      <div class="text-center mb-6">
-        <p id="modal-item-name" class="font-medium text-amber-700"></p>
-        <div class="flex items-center justify-center gap-4 my-4">
-          <button onclick="adjustQty(-1)" class="w-12 h-12 bg-gray-200 text-2xl font-bold rounded-full hover:bg-gray-300 active:scale-95">-</button>
-          <input type="number" id="modal-qty" value="1" min="1" class="w-20 text-center text-2xl font-bold border-2 border-amber-500 rounded-lg py-1">
-          <button onclick="adjustQty(1)" class="w-12 h-12 bg-gray-200 text-2xl font-bold rounded-full hover:bg-gray-300 active:scale-95">+</button>
         </div>
       </div>
+      <div class="flex gap-2 pt-2">
+        <button type="button" id="pm-delete" class="px-4 py-3 bg-red-100 text-red-700 rounded-xl font-semibold"><i class="fa-solid fa-trash"></i></button>
+        <button type="submit" id="pm-save" class="flex-grow py-3 bg-amber-600 text-white font-bold rounded-xl">Save product</button>
+      </div>
+    </form>
+  </div>
+</div>
 
-      <button onclick="submitStockAdjustment()" id="confirm-btn" class="w-full py-3 text-white font-bold rounded-xl shadow-lg transition-all"></button>
+<!-- ============ CAMERA MODAL (computers with a webcam) ============ -->
+<div id="camera-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-[55] p-4">
+  <div class="bg-white rounded-2xl p-4 w-full max-w-lg shadow-2xl">
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="font-bold text-lg"><i class="fa-solid fa-camera mr-2 text-amber-600"></i>Take a photo</h3>
+      <button type="button" id="cam-close" class="text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+    </div>
+    <video id="cam-video" autoplay playsinline muted class="w-full rounded-xl bg-black aspect-video object-cover"></video>
+    <div class="grid grid-cols-2 gap-2 mt-3">
+      <button type="button" id="cam-cancel" class="py-3 bg-gray-200 rounded-xl font-semibold">Cancel</button>
+      <button type="button" id="cam-snap" class="py-3 bg-amber-600 text-white rounded-xl font-bold"><i class="fa-solid fa-circle-dot mr-1"></i>Capture</button>
     </div>
   </div>
+</div>
 
-  <script>
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw4XAsD7UP9XF2tAYNS3vMVJzBruQ_5GH2jhIMvGHJqeXqfgIyqb-NzcZCCQA2LG0SWxw/exec"; 
-    let products = [];
-    let currentMode = "REMOVE"; // REMOVE or ADD
-    let selectedProduct = null;
+<!-- ============ STOCK MODAL ============ -->
+<div id="stock-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+  <div class="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-bold text-lg">Change stock</h3>
+      <button data-close="stock-modal" class="text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+    </div>
+    <p id="sm-name" class="font-medium text-amber-700 text-center"></p>
+    <p id="sm-current" class="text-sm text-gray-500 text-center"></p>
+    <div class="flex items-center justify-center gap-4 my-4">
+      <button data-smstep="-1" class="w-12 h-12 bg-gray-200 text-2xl font-bold rounded-full">-</button>
+      <input type="number" id="sm-qty" value="1" min="1" class="w-24 text-center text-2xl font-bold border-2 border-amber-500 rounded-lg py-1">
+      <button data-smstep="1" class="w-12 h-12 bg-gray-200 text-2xl font-bold rounded-full">+</button>
+    </div>
+    <div class="grid grid-cols-2 gap-2">
+      <button id="sm-out" class="py-3 bg-red-600 text-white font-bold rounded-xl"><i class="fa-solid fa-minus-circle mr-1"></i>Stock out</button>
+      <button id="sm-in" class="py-3 bg-green-600 text-white font-bold rounded-xl"><i class="fa-solid fa-plus-circle mr-1"></i>Stock in</button>
+    </div>
+    <button id="sm-set" class="w-full mt-2 py-2 bg-gray-100 rounded-xl text-sm font-semibold">Set stock to this exact number</button>
+  </div>
+</div>
 
-    window.onload = fetchProducts;
+<div id="toast" class="toast fixed bottom-5 left-1/2 -translate-x-1/2 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm opacity-0 pointer-events-none z-[60]"></div>
 
-    async function fetchProducts() {
-      try {
-        const res = await fetch(SCRIPT_URL);
-        products = await res.json();
-        renderProducts(products);
-      } catch (err) {
-        document.getElementById('product-grid').innerHTML = `<p class="col-span-full text-center text-red-500">Failed to load inventory. Check Web App URL.</p>`;
-      }
+<script>
+/* ===================== DEFAULT DATA (from Dubord_OrderPad.xlsx + UP-Vision inventory) ===================== */
+const DEFAULT_DATA = {"categories":["PACKAGING\u0026SUPPLIES","PUFFS INGREDIENTS","PUFFS TOPPINGS","ICE CREAM/SLUSH","BEVERAGE SUPPLIES","GRAB\u0026GO FRIDGE/ COUNTER","MAINT/CLEANING SUPPLIES","HYGIENE \u0026 SALUBIRTY","BAKE GOODS \u0026OTHERS(FROZEN)","DAIRY","BREAKFAST/LUNCH","illy coffee","Poutine Products","Nerds\u0026Kool Aid"],"products":[{"id":"P001","name":"PUFFS BAGS PAPER HANDLE 250","category":"PACKAGING\u0026SUPPLIES","brand":"MR. PUFFS","format":"250UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P002","name":"BAG PAPER WHITE 5LB WH105W 500","category":"PACKAGING\u0026SUPPLIES","brand":"FRONTENAC","format":"500UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P003","name":"BAGS GROCERY BROWN 20LB 500","category":"PACKAGING\u0026SUPPLIES","brand":"SERV-A","format":"500UN","description":"","unit":"Pack","stock":5,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn3.gstatic.com/shopping?q=tbn:ANd9GcRHyhgEAVGGzunD3T2K5FYb8vfhORLGiOEQFUMTNiwxrwIAOvwPjHugLlOOl6ithMXexZpPNhVt_Hsef3X-KO55Nihlw-lh7q3y40Fph3tpgRUVyW63haLJUYVC9NZQInohWtJ3ag\u0026usqp=CAc"},{"id":"P004","name":"BAG SANDWICH GIANT 6X2X9 GREASPRF1M","category":"PACKAGING\u0026SUPPLIES","brand":"MCNAIRN","format":"1000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P005","name":"CARAFE COFFEE 96OZ PLAIN 25UN","category":"PACKAGING\u0026SUPPLIES","brand":"SOMI","format":"25UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P006","name":"CONT PORT 2 OZ PLASTIC PP* 125UN","category":"PACKAGING\u0026SUPPLIES","brand":"DORFIN","format":"125UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P007","name":"LID PORTION 2 OZ PL 125UN","category":"PACKAGING\u0026SUPPLIES","brand":"DORFIN","format":"125UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P008","name":"CONT PORT 4 OZ PP* TITAN 2500","category":"PACKAGING\u0026SUPPLIES","brand":"CONGLOM","format":"2500UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P009","name":"LID PORT 3.25-4 OZ PL PP*2500","category":"PACKAGING\u0026SUPPLIES","brand":"CONGLOM","format":"2500UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P010","name":"CUTL SPOON WOOD TI80692 1M","category":"PACKAGING\u0026SUPPLIES","brand":"TOUCH","format":"10X100","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P011","name":"GLOVES NITRILE BLACK LRG 100","category":"PACKAGING\u0026SUPPLIES","brand":"SANIX","format":"100UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P012","name":"PUFFS FORK WOODEN CHIP 1M","category":"PACKAGING\u0026SUPPLIES","brand":"MR.PUFFS","format":"1000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P013","name":"PUFFS SYRINGE ORAL W/CAP 300","category":"PACKAGING\u0026SUPPLIES","brand":"BEAUDECOR","format":"300UN","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTcFrBCvOqwKQJqe4C8nn-j4sZ1jv5N9gVu1zJs2QXTLg\u0026s=10"},{"id":"P014","name":"TRAY 12\" CLR RND 50UN","category":"PACKAGING\u0026SUPPLIES","brand":"POLAR PAK","format":"50UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P015","name":"LID 12\"DM CLR PL 12PETDM POL 25","category":"PACKAGING\u0026SUPPLIES","brand":"POLAR","format":"25UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P016","name":"TRAY 16\" CLR RND 50UN","category":"PACKAGING\u0026SUPPLIES","brand":"POLAR PAK","format":"50UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P017","name":"LID 16\"DME CLR PL A16PETDM POL 25","category":"PACKAGING\u0026SUPPLIES","brand":"POLAR","format":"25UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P018","name":"LABEL STICKERS FOR THE CASH","category":"PACKAGING\u0026SUPPLIES","brand":"MR. PUFFS","format":"1 ROLL","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P019","name":"PUFFS ENVELOPE GIFT CARD 250","category":"PACKAGING\u0026SUPPLIES","brand":"PUFFS","format":"250UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P020","name":"PUFFS BOXES LRG NEW 100","category":"PACKAGING\u0026SUPPLIES","brand":"JONARTS","format":"100UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P021","name":"PUFFS MED XMAS BOXES 100","category":"PACKAGING\u0026SUPPLIES","brand":"MR.PUFFS","format":"100UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P022","name":"PUFFS SMALL XMAS BOXES 200","category":"PACKAGING\u0026SUPPLIES","brand":"MR.PUFFS","format":"200UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P023","name":"PUFFS BOX CLAM 125UN","category":"PACKAGING\u0026SUPPLIES","brand":"JONARTS","format":"125UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P024","name":"PUFFS BOX STICKERS 12 ROLLS X4M","category":"PACKAGING\u0026SUPPLIES","brand":"NATIONALE","format":"4000UN","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P025","name":"PUFFS TRAY BOAT 2LB 250UN","category":"PACKAGING\u0026SUPPLIES","brand":"JONARTS","format":"250UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P026","name":"PUFFS TRAY BOAT 3LB 250UN","category":"PACKAGING\u0026SUPPLIES","brand":"JONARTS","format":"250UN","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQeC1BE2tz9XH_W0iKL-5rKNEkYwleE5d6BFGDTa_ulvg\u0026s"},{"id":"P027","name":"PUFFS NAPKINS MPNAPK 6M","category":"PACKAGING\u0026SUPPLIES","brand":"MR.PUFFS","format":"6000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P028","name":"PUFFS BOX BOUQUET 100UN","category":"PACKAGING\u0026SUPPLIES","brand":"JONARTS","format":"100UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P029","name":"PUFFS BOUQUET WRAPPERS 200","category":"PACKAGING\u0026SUPPLIES","brand":"JONARTS","format":"200UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P030","name":"TRAY 4 CUP UNIVERSAL BEIGE 300","category":"PACKAGING\u0026SUPPLIES","brand":"C.K.F.","format":"300UN","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P031","name":"JAVA JACKET 1000","category":"PACKAGING\u0026SUPPLIES","brand":"SERV-A","format":"1000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P032","name":"ROLL CASH THERMAL 3 1/8 X 210\u0027 50","category":"PACKAGING\u0026SUPPLIES","brand":"JL INC","format":"50UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P033","name":"ROLL PAPER INTERAC 57MMX38MMX42\u0027 50","category":"PACKAGING\u0026SUPPLIES","brand":"JL INC","format":"50UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P034","name":"JCE LEMON MYLOS 12X1L","category":"PUFFS INGREDIENTS","brand":"MIRON","format":"12X1LT","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P035","name":"PUFFS EXTRACT ANISE ESA4001 2X4L","category":"PUFFS INGREDIENTS","brand":"DEL FOREST","format":"2X4LT","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRL1CTwZlgyavYxPPjphDYJWLLTPwHDJuUQiuqYNoTyJA\u0026s=10"},{"id":"P036","name":"PUFFS EXTRACT DARK VANILLA 2X4L","category":"PUFFS INGREDIENTS","brand":"DEL FOREST","format":"2X4LT","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS772VpfOmQrpFiHZGE7p5Uj-ItvIiodqwzVbx4queokQ\u0026s"},{"id":"P037","name":"PUFFS FLOUR 20K","category":"PUFFS INGREDIENTS","brand":"ADM","format":"20KG","description":"","unit":"Bag","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQeXSknAug-qrF1JeFvc9wwCVuJdU6XTBZrW87AUW1yiw\u0026s=10"},{"id":"P038","name":"PUFFS OIL GOLDEN CANOLA 16L","category":"PUFFS INGREDIENTS","brand":"SPECTRA","format":"16LT","description":"","unit":"Piece","stock":6,"min":1,"max":6,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQndMX-Rs-iluq4Z2et6sGHC7qPj2y0EbaW3bwaztF83w\u0026s"},{"id":"P039","name":"PUFFS SEAS LOUKOUMADES 100X145G","category":"PUFFS INGREDIENTS","brand":"ROSE HILL","format":"100X145GM","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P040","name":"SUGAR SPECIAL FINE K 20K","category":"PUFFS INGREDIENTS","brand":"LANTIC","format":"20KG","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNQvJvoLcm_5TccHcbRvOgXSWc1zX2A0SdPoiEAU5e4A\u0026s"},{"id":"P041","name":"BISC LOTUS BISCOFF 10X250G","category":"PUFFS TOPPINGS","brand":"EURO-EXCEL","format":"10X250GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P042","name":"9 CANDY CANE CRUSHED 10LB","category":"PUFFS TOPPINGS","brand":"TOOTSI","format":"10LB","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P043","name":"COOKIE OREO GRINDED SMALL 24X454G","category":"PUFFS TOPPINGS","brand":"CHRISTIE","format":"24X454GM","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQLbvDAilFN6hZ0g9s1z9RlHbyp1gFjlVyZqrFdg1Xyjw\u0026s=10"},{"id":"P044","name":"CHOC COCOA PDR 10/12 1X1K","category":"PUFFS TOPPINGS","brand":"DÉL. FORÊT","format":"1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P045","name":"CHOC KIT KAT CRUSHED 4X907G","category":"PUFFS TOPPINGS","brand":"KIT KAT","format":"4X907GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P046","name":"CHOC SKOR CRSHD BULK 00412 6X2.7K","category":"PUFFS TOPPINGS","brand":"HERSHEY","format":"13.6KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P047","name":"CHOC SMARTIES CRUSHED BULK 10X1.1K","category":"PUFFS TOPPINGS","brand":"SMARTIES","format":"10X1.1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P048","name":"COCONUT SHREDDED SWEET 3X1KG","category":"PUFFS TOPPINGS","brand":"TOOTSIE","format":"1X3KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P049","name":"COOKIE PETIT BEURRE CLASSIC 16X225G","category":"PUFFS TOPPINGS","brand":"MIRON","format":"16X225GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P050","name":"HONEY PURE LIQUID 15K","category":"PUFFS TOPPINGS","brand":"SARA","format":"15KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P051","name":"HONEY PURE LIQUID SARA 3K","category":"PUFFS TOPPINGS","brand":"SARA","format":"3KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P052","name":"ICING VIENOISERIE 1292341 12X2LB","category":"PUFFS TOPPINGS","brand":"DAWN FOODS","format":"12X2LB","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P053","name":"KATAIFI DRY ROASTED 10LB","category":"PUFFS TOPPINGS","brand":"PPO","format":"10LB","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P054","name":"NUT PISTACHIO N/SHELL PIE16018 1K","category":"PUFFS TOPPINGS","brand":"DÉL.FORÊT","format":"1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P055","name":"NUTS WALNUT CRUMBS 3X1K","category":"PUFFS TOPPINGS","brand":"DÉL.FORÊT","format":"3X1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P056","name":"PEANUT BUTTER REESE\u0027S POURABLE 2K","category":"PUFFS TOPPINGS","brand":"REESE","format":"2KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P057","name":"9 PIE FILLING LEMON 12X750G","category":"PUFFS TOPPINGS","brand":"SOLINA","format":"12X750GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P058","name":"PUFFS CHEESECAKE ICING 5X1L","category":"PUFFS TOPPINGS","brand":"BERTHELET","format":"5X1LT","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P059","name":"PUFFS COULIS PUMPKIN SPICE 5KG","category":"PUFFS TOPPINGS","brand":"MR. PUFFS","format":"5KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P060","name":"PUFFS COULIS BANANA 5X1L","category":"PUFFS TOPPINGS","brand":"PUFFS","format":"5X1LT","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P061","name":"PUFFS COULIS BLUEBERRY 5X1L","category":"PUFFS TOPPINGS","brand":"PUFFS","format":"5X1LT","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P062","name":"PUFFS COULIS STRAWBERRY 5X1L","category":"PUFFS TOPPINGS","brand":"PUFFS","format":"5X1LT","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P063","name":"PUFFS COULIS TIRAMISU 5KG","category":"PUFFS TOPPINGS","brand":"PUFFS","format":"5KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P064","name":"PUFFS COULIS MASCARPONE 5KG","category":"PUFFS TOPPINGS","brand":"MR.PUFFS","format":"5KG","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P065","name":"PUFFS SALTED CARAMEL 3499051 5X1L","category":"PUFFS TOPPINGS","brand":"PUFFS","format":"5X1LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P066","name":"PUFFS SPREAD MELOMAKARONO 13KG","category":"PUFFS TOPPINGS","brand":"MR.PUFFS","format":"13KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P067","name":"PUFFS SPRD CHOC/HAZELNUT 1636 13KG","category":"PUFFS TOPPINGS","brand":"PUFFS","format":"13KG","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQOYvP4LYM3Prq-iQ8n1QEHxL0q9qffKps3HvicN_sR-w\u0026s=10"},{"id":"P068","name":"PUFFS SPRD PRALINE BUENO 12K","category":"PUFFS TOPPINGS","brand":"MIRON","format":"12KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P069","name":"PUFFS SPRD PRALINE CAPPUCCINO 12K","category":"PUFFS TOPPINGS","brand":"MIRON","format":"12KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P070","name":"PUFFS SPREAD LOTUS 13K","category":"PUFFS TOPPINGS","brand":"MIRON","format":"13KG","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSzXN2_NwzrEUqJFA8UzoDAdt_4pvR_QE2yf3jP7st-sQ\u0026s"},{"id":"P071","name":"PUFFS SPREAD PISTACHIO 13K","category":"PUFFS TOPPINGS","brand":"MR.PUFFS","format":"13KG","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRQPLZRNUg52wDLt9P-QOzJxqQgqP999_eBpYDGnKfKNQ\u0026s"},{"id":"P072","name":"PUFFS WHITE CHOC SPRD 13K","category":"PUFFS TOPPINGS","brand":"MIRON","format":"13KG","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRquLT8_CLDZBHL2CPA17aLAkct3j0ybF2Mh0aU8dpeJg\u0026s"},{"id":"P073","name":"SPICE CINNAMON GRND SAIGON 2.5K","category":"PUFFS TOPPINGS","brand":"RUDOLPH","format":"2.5KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P074","name":"SPICE SESAME SEED WH RST 1K","category":"PUFFS TOPPINGS","brand":"DÉL. FORÊT","format":"1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P075","name":"SPRINKLES RAINBOW 3K","category":"PUFFS TOPPINGS","brand":"DAWN FOODS","format":"3KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P076","name":"SUGAR ICING K 1X1K","category":"PUFFS TOPPINGS","brand":"SUNBEC","format":"1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P077","name":"SYRUP MAPLE AMBER 1L","category":"PUFFS TOPPINGS","brand":"PETITE CAB","format":"1LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P078","name":"PUFFS 12OZ SUNDAE CUPS 1M","category":"ICE CREAM/SLUSH","brand":"MR. PUFFS","format":"1000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P079","name":"BOWL 8 OZ KRAFT 8FCB 20X25UN","category":"ICE CREAM/SLUSH","brand":"SERV-A INC","format":"20X25UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P080","name":"CHERRIES WITH STEMS 4L","category":"ICE CREAM/SLUSH","brand":"CIBONA","format":"4LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P081","name":"COOKIE DGH BIT C262-100 10LB","category":"ICE CREAM/SLUSH","brand":"TR TOPPERS","format":"10LB","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P082","name":"COOKIE OREO 12X439G","category":"ICE CREAM/SLUSH","brand":"OREO","format":"12X439GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P083","name":"CONE #59 (#25) RIO K 10X100","category":"ICE CREAM/SLUSH","brand":"RIO","format":"10X100UN","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P084","name":"GRI TWO-BITE BROWNI O/FASH40X70G","category":"ICE CREAM/SLUSH","brand":"TWO-BITE","format":"40X70GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P085","name":"BISC WAFER ROLLS HAZLENUT 12X250UN","category":"ICE CREAM/SLUSH","brand":"MIRON","format":"12X250UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P086","name":"PUFFS SPOON WOOD MPWS 2M","category":"ICE CREAM/SLUSH","brand":"BEAUDECOR","format":"2000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P087","name":"PUFFS DIP SALTED CARAMEL 6X1K","category":"ICE CREAM/SLUSH","brand":"GENIMA","format":"6X1KG","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P088","name":"PUFFS DIP BUENO 6X1K","category":"ICE CREAM/SLUSH","brand":"GENIMA","format":"6X1KG","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P089","name":"PUFFS DIP MILK 6X1K","category":"ICE CREAM/SLUSH","brand":"GENIMA","format":"6X1KG","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P090","name":"PUFFS DIP DARK CHOC 56% 6X1K","category":"ICE CREAM/SLUSH","brand":"GENIMA","format":"6X1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P091","name":"PUFFS DIP OREO 6X1K","category":"ICE CREAM/SLUSH","brand":"GENIMA","format":"6X1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P092","name":"PUFFS LIQUIFIANT X700G","category":"ICE CREAM/SLUSH","brand":"GENIMA","format":"700GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P093","name":"STRAW 12\" M/SHAKE WRP SUGRCNE 8X300","category":"ICE CREAM/SLUSH","brand":"PAKOVERT","format":"8X300UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P094","name":"SLUSH CONC. CHERRY 0714024 2X4L","category":"ICE CREAM/SLUSH","brand":"BERTHELET","format":"2X4LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P095","name":"9 SLUSH CONC.BLUE RASPBERRY 2X4L","category":"ICE CREAM/SLUSH","brand":"BERTHELET","format":"2X4LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P096","name":"PUFFS DIP COTTON CANDY CHOC 5X1K","category":"ICE CREAM/SLUSH","brand":"MR.PUFFS","format":"5X1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P097","name":"PUFFS DIP PISTACHIO 5X1L","category":"ICE CREAM/SLUSH","brand":"MR.PUFFS","format":"5X1LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P098","name":"BEV CHAI ORGANIC AUTH 1101 12X32OZ","category":"BEVERAGE SUPPLIES","brand":"CHAICO","format":"12X32OZ","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P099","name":"BEV CLUB SODA CAN-DRY 12X355ML","category":"BEVERAGE SUPPLIES","brand":"COCA-COLA","format":"12X355ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P100","name":"JCE SIMPLY LEMONADE 6X1.54L","category":"BEVERAGE SUPPLIES","brand":"SIMPLY","format":"6X1.54LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P101","name":"PUMP SYRUP MONIN 750ML(WHITE) 1","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"1UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P102","name":"0 PUMP MONIN CHOC SCE LT BROWN 1","category":"BEVERAGE SUPPLIES","brand":"GERHARDS","format":"1UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P103","name":"PUMP FOR SYRUP 1L X1","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"1UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P104","name":"COFFEE FILTER 13.75X5.25 500","category":"BEVERAGE SUPPLIES","brand":"CARROUSEL","format":"500UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P105","name":"STICKS COFFE STIR WOOD 7\" 1M","category":"BEVERAGE SUPPLIES","brand":"SERV-A","format":"1000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P106","name":"STRAW 8\" SUGARCANE WRAPPED 4M","category":"BEVERAGE SUPPLIES","brand":"PAKOVERT","format":"4000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P107","name":"SUGAR PORT TUBES WHITE SUNBEC 2M","category":"BEVERAGE SUPPLIES","brand":"SUNBEC","format":"2000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P108","name":"SUGAR PORT IN THE RAW 1M","category":"BEVERAGE SUPPLIES","brand":"SWT N LOW","format":"1000","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P109","name":"SUGAR PORT SPLENDA LOWCAL POUCH 2M","category":"BEVERAGE SUPPLIES","brand":"SPLENDA","format":"2000UN","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcShamOE3p_cw3f5Qb0hc1vYhMalokE0D2pTx136_GdyWg\u0026s"},{"id":"P110","name":"SYRUP BANANA YELLOW MONIN K 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"1X750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P111","name":"SYRUP BLUE CURACAO M-AR007A 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P112","name":"SYRUP EGGNOG GLASS 2X1L","category":"BEVERAGE SUPPLIES","brand":"1883","format":"2X1LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P113","name":"PUMPS FOR GLASS BOTTLE SYRUPS UN","category":"BEVERAGE SUPPLIES","brand":"GERHARDS","format":"1UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P114","name":"SYRUP VANILLA MONIN K 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"1X750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P115","name":"POPPING BOBBA STRAWBERRY 2X3.1K","category":"BEVERAGE SUPPLIES","brand":"BOBBA INC","format":"2X3.1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P116","name":"SYRUP CARAMEL MONIN K 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"1X750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P117","name":"SYRUP CARAMEL SALTED MONIN 1X750ML","category":"BEVERAGE SUPPLIES","brand":"GERHARDS","format":"1X750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P118","name":"SYRUP COCONUT MONIN K 750ML","category":"BEVERAGE SUPPLIES","brand":"GERHARDS","format":"750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P119","name":"SYRUP IRISH CREAM MONIN K 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"1X750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P120","name":"SYRUP PUMPKIN SPICE MONIN 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P121","name":"SYRUP PUR CANE SUG MONIN 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P122","name":"PUFFS SYRUP HAZLENUT 1L","category":"BEVERAGE SUPPLIES","brand":"MIRON","format":"1LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P123","name":"SYRUP CHAI MONIN CONC 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"1X750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P124","name":"SYRUP CHOC SWISS MONIN K 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"1X750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P125","name":"SYRUP DRAGON FRUIT M-FR298F 1L","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"1LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P126","name":"SYRUP LAVENDER MONIN 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P127","name":"SYRUP SPICY MANGO 1L","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"1LT","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQSXWFxyWcielQjkgWLPmxMwUjKDsHK4EuwJLSkvpzOSw\u0026s"},{"id":"P128","name":"SYRUP STRAWBERRY MONIN K 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P129","name":"SYRUP MARSHMELLOW TST MONIN 750ML","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P130","name":"ON TOP SOFT WHIP CRM SWEET 12X19OZ","category":"BEVERAGE SUPPLIES","brand":"RICH PROD","format":"12X19OZ","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P131","name":"SCE DK CHOC MONIN 64OZ","category":"BEVERAGE SUPPLIES","brand":"MONIN","format":"64OZ","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P132","name":"SCE CARAMEL MONIN 1X64OZ","category":"BEVERAGE SUPPLIES","brand":"GERHARDS","format":"64OZ","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P133","name":"MATCHA NINJA ORGANIC UNSWTN 1K","category":"BEVERAGE SUPPLIES","brand":"MATCHA N.","format":"1KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P134","name":"SYRUP PEPRMNT MONIN 750ML","category":"BEVERAGE SUPPLIES","brand":"GERHARDS","format":"750ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P135","name":"TEA CHAMOMIL COURTISANE X20","category":"BEVERAGE SUPPLIES","brand":"TRANS HERB","format":"X20UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P136","name":"TEA EARL GREY 4 O\u0027CLOCK X20","category":"BEVERAGE SUPPLIES","brand":"TRANS-HERB","format":"20UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P137","name":"TEA GREEN 4 O\u0027CLOCK X20","category":"BEVERAGE SUPPLIES","brand":"TRANS-HERB","format":"20UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P138","name":"TEA LEMON COURTISANE X20","category":"BEVERAGE SUPPLIES","brand":"TRANS-HERB","format":"20UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P139","name":"TEA MINT REFRESH COURTISANE X20","category":"BEVERAGE SUPPLIES","brand":"TRANS-HERB","format":"20UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P140","name":"COFF NESCAFE FRAPPE 2008 12X200G","category":"BEVERAGE SUPPLIES","brand":"NESCAFE","format":"12X200GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P141","name":"BEV CHOC-HOT PREMIUM 12X907G","category":"BEVERAGE SUPPLIES","brand":"KINGSMILL","format":"12X907GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P142","name":"9 MARSHMELLOW MICRO 4X1K","category":"BEVERAGE SUPPLIES","brand":"GENIMA","format":"4X1KG","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P143","name":"CUP 4 OZ EXPRESSO 4HCW 1000","category":"BEVERAGE SUPPLIES","brand":"SERV-A","format":"1000UN","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P144","name":"LIDS 4 OZ EXPRESSO HDCW-62LID 1000","category":"BEVERAGE SUPPLIES","brand":"SERV-A","format":"1000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P145","name":"PUFFS CUP 12OZ TORNADO\u0026HOT\u0026COLD 500","category":"BEVERAGE SUPPLIES","brand":"PUFFS","format":"500UN","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRjwBV_rrJ9Xw93JWry8IeBPYRUJQ3Q-BvvHx2HO2suGQ\u0026s"},{"id":"P146","name":"PUFFS CUP 14-16OZ HOT AND COLD 500","category":"BEVERAGE SUPPLIES","brand":"PUFFS","format":"500UN","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRjwBV_rrJ9Xw93JWry8IeBPYRUJQ3Q-BvvHx2HO2suGQ\u0026s"},{"id":"P147","name":"LID 8-20 OZ HOT CUP PP5 1M","category":"BEVERAGE SUPPLIES","brand":"BEAUDECOR","format":"1000","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P148","name":"PUFFS LID SIPPY 1M","category":"BEVERAGE SUPPLIES","brand":"PUFFS","format":"1000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P149","name":"PUFFS CUP 18-20 OZ DUAL PURP 500","category":"BEVERAGE SUPPLIES","brand":"PUFFS","format":"500UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P150","name":"LID DOME PET W/HOLE 12-20OZ 1M","category":"BEVERAGE SUPPLIES","brand":"BEAUDECOR","format":"1000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P151","name":"PUFFS PLASTIC CUPS 14-16OZ COLD 1M","category":"BEVERAGE SUPPLIES","brand":"MR.PUFFS","format":"1000UN","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTepZ_Q3MMTbS59cezVapy4isqITSyq6F1cmqXVGJ1sRg\u0026s"},{"id":"P152","name":"BEV BUBLY BLACKBERRY SLIM 12X355ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"BUBLY","format":"12X355ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P153","name":"BEV COKE PL 2698 24X500ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"COCA-COLA","format":"24X500ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P154","name":"BEV COKE DIET PL 2702 24X500ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"COCA-COLA","format":"24X500ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P155","name":"BEV COKE ZERO PL 2700 24X500ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"COCA-COLA","format":"24X500ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P156","name":"BEV FANTA ORANGE PL 158210 24X500ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"COCA-COLA","format":"24X500ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P157","name":"BEV GINGER ALE CAN-DRY PL 24X500ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"COCA-COLA","format":"24X500ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P158","name":"BEV SPRITE PL 2704 24X500ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"COCA-COLA","format":"24X500ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P159","name":"BEV RED BULL 24X250ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"RED BULL","format":"24X250ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P160","name":"BEV LOUX LEMON 2827 6X330ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"LOUX","format":"6X330ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P161","name":"BEV LOUX ORANGE 2826 6X330ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"LOUX","format":"6X330ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P162","name":"BEV LOUX ORANGE NON/CARB 6X330ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"LOUX","format":"6X330ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P163","name":"BEV LOUX SOUR CHERRY 2829 6X330ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"LOUX","format":"6X330ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P164","name":"BEV LOUX GAZOLA 2831 6X330ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"LOUX","format":"6X330ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P165","name":"BEV LOUX COLA 2832 6X330ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"LOUX","format":"6X330ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P166","name":"JCE OASIS APPLE PL K 24X300ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"OASIS","format":"24X300ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P167","name":"JCE OASIS APPLE/GRAPE PL K 24X300ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"OASIS","format":"24X300ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P168","name":"JCE OASIS ORANGE PL K 24X300ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"OASIS","format":"24X300ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P169","name":"MILK CHOCOLATE 1% 24X200ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"SAPUTO","format":"24X200ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P170","name":"WATER ZAGORI NAT GLASS 12X500ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"ZAGORI","format":"12X500ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P171","name":"WATER ZAGORI CARB NAT GL 24X330ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MIRON","format":"24X330ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P172","name":"WATER ZAGORI MINERAL 2808 24X500ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"ZAGORI","format":"24X500ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P173","name":"ION MILK CHOC/ALMD STICKS 20X35G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MIRON","format":"20X35GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P174","name":"ION MILK CHOC/HZLNUT STICKS 20X35","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MIRON","format":"20X35GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P175","name":"9 ION CHOC/HZLNT WAFERSKOFR 20X38G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MIRON","format":"20X38GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P176","name":"9 ION CHOC WAFER SOKOFETA 20X38G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MIRON","format":"20X38GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P177","name":"PUFFS HONEY SQUEEZE BTL 12X500ML","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MIRON","format":"12X500ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P178","name":"PUFFS SPRD CHOC/HAZLENUT 12X360G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MR.PUFFS","format":"12X360GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P179","name":"PUFFS BUENO SPREAD 12X360G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MR.PUFFS","format":"12X360GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P180","name":"PUFFS SPRD CHOCO LOCO 12X360G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"PUFFS","format":"12X36OGM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P181","name":"PUFFS COOKIES\u0026CREAM SPREAD 12X340G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MR.PUFFS","format":"12X340GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P182","name":"PUFFS SPREAD DUBAI CHOC 12X360G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MR.PUFFS","format":"12X360GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P183","name":"PUFFS SPREAD PISTACHIO 12X360G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MR.PUFFS","format":"12X360GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P184","name":"PUFFS WAFER ROLLS HAZELNUT 12X250G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MR.PUFFS","format":"12X250GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P185","name":"PUFFS WAFER ROLL BUENO 12X250G","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"MR.PUFFS","format":"12X250GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P186","name":"BAKLAVA FROZEN VRETTOS 18PC 2.5K","category":"GRAB\u0026GO FRIDGE/ COUNTER","brand":"VRETTOS","format":"2.5KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P187","name":"BAGS GARBAGE 20X22 REG BLACK 500","category":"MAINT/CLEANING SUPPLIES","brand":"RALIK","format":"500UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P188","name":"BAG GARBAGE 26X36 BLK STR 200","category":"MAINT/CLEANING SUPPLIES","brand":"PLEXIUM","format":"200UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P189","name":"BAG GARBAGE 30X38 BLK XSTR 100","category":"MAINT/CLEANING SUPPLIES","brand":"PLEXIUM","format":"100UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P190","name":"BAG GARBAGE 35X50 X-STG BLK 100","category":"MAINT/CLEANING SUPPLIES","brand":"PLEXIUM","format":"100UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P191","name":"BAG GARBAGE BLACK 42X48 STRONG 100","category":"MAINT/CLEANING SUPPLIES","brand":"PLEXIUM","format":"100UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P192","name":"TOWEL HAND MULTI FOLD BL 16X250","category":"MAINT/CLEANING SUPPLIES","brand":"RALIK","format":"16X25O","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P193","name":"TOWEL ROLL 8\"X205\u0027 WHITE 24RL","category":"MAINT/CLEANING SUPPLIES","brand":"KRUGER","format":"24RL","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P194","name":"CLOTH BLUE 200UN","category":"MAINT/CLEANING SUPPLIES","brand":"CONGLOM","format":"200UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P195","name":"VINEGAR 5L","category":"MAINT/CLEANING SUPPLIES","brand":"REINHART","format":"1X5LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P196","name":"9 CLNR STAINLESS STEEL AEROS 425G","category":"HYGIENE \u0026 SALUBIRTY","brand":"PHARAO","format":"425GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P197","name":"GLOVES POLY DISP LRG 9945D 500","category":"HYGIENE \u0026 SALUBIRTY","brand":"TOUCH","format":"500UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P198","name":"HAIRNET INVISIBLE 89-420 1X144UN","category":"HYGIENE \u0026 SALUBIRTY","brand":"TOUCH","format":"144UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P199","name":"MASK DISP BLUE MEDICAL DISTECH 50UN","category":"HYGIENE \u0026 SALUBIRTY","brand":"MEDICOM","format":"50UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P200","name":"NET FOR BEARD BROWN POLYESTER 100","category":"HYGIENE \u0026 SALUBIRTY","brand":"CARROUSEL","format":"100UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P201","name":"TOILET PAP 2PL METRO 48X500S","category":"HYGIENE \u0026 SALUBIRTY","brand":"METRO","format":"48X500\u0027","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P202","name":"PAPER TOILET JRT COR 3.3 2 PLY 8RL","category":"HYGIENE \u0026 SALUBIRTY","brand":"RALIK","format":"8RL","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P203","name":"CLEANER FLOOR NEUTRL 4470036 4X4L","category":"HYGIENE \u0026 SALUBIRTY","brand":"OLYMPIC","format":"4X4.0LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P204","name":"COMET CLEANER S.A. 24X400G","category":"HYGIENE \u0026 SALUBIRTY","brand":"COMET","format":"24X400GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P205","name":"GLASS CLEANER HORIZON 1X4L","category":"HYGIENE \u0026 SALUBIRTY","brand":"RYDON","format":"1X4LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P206","name":"JAVEL PRO 6 LAVO 6X3.6L","category":"HYGIENE \u0026 SALUBIRTY","brand":"LAVO","format":"6X3.6LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P207","name":"MOP HANDLE 1","category":"HYGIENE \u0026 SALUBIRTY","brand":"AZ TRADING","format":"1UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P208","name":"MOP HEAD 650G 1","category":"HYGIENE \u0026 SALUBIRTY","brand":"AZ TRADING","format":"1 UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P209","name":"PAD SCOUR S/BRITE BLUE 3.5X5 10UN","category":"HYGIENE \u0026 SALUBIRTY","brand":"RALIK","format":"10UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P210","name":"SANITIZER READY QUAT 4X4L","category":"HYGIENE \u0026 SALUBIRTY","brand":"SERVICE LA","format":"4X4LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P211","name":"SOAP DISH PALMOLIVE 4X4.27L","category":"HYGIENE \u0026 SALUBIRTY","brand":"PALMOLIVE","format":"4X4.27LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P212","name":"SUPER DEGREASER #101 2X3.6L","category":"HYGIENE \u0026 SALUBIRTY","brand":"OLYMPIC","format":"2X3.6LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P213","name":"GLOVES POLY DISP MED 9945C 1X500","category":"HYGIENE \u0026 SALUBIRTY","brand":"AMD MEDICO","format":"500UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P214","name":"CLEANER DEGREASER ALL PURP ECO 4X4L","category":"HYGIENE \u0026 SALUBIRTY","brand":"SERV LAB","format":"4X4LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P215","name":"TOILET PAPER 2PL TORK T2 12RL","category":"HYGIENE \u0026 SALUBIRTY","brand":"SERVICE LA","format":"12RL","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P216","name":"TOWEL HAND TORK 290095 6X900","category":"HYGIENE \u0026 SALUBIRTY","brand":"SERV LAB","format":"6X900","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P217","name":"9 SOAP HAND FOAM F40009CQA 4X4L","category":"HYGIENE \u0026 SALUBIRTY","brand":"SERV LAB","format":"4X4L","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P218","name":"9 SOAP POT\u0026PAN CONSTANT POTSUD 4X4L","category":"HYGIENE \u0026 SALUBIRTY","brand":"SERV LAB","format":"4X4LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P219","name":"BISC CHOC CHUNK #1284 48X136G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"SWEET STRT","format":"48X136GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P220","name":"BISC PEANUT BUTTR 1286 48X125G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"SWEET STRT","format":"48X125GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P221","name":"PAST CHOCOLATIN BRI59040 FTO K60X80","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"BRIDOR","format":"60X80GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P222","name":"PAST CHOCOLATE AVALANCHE RTB70X115G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"BRIDOR","format":"70X115GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P223","name":"PAST CROISSANT PERF PP BRI 80X78G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"BRIDOR","format":"80X78GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P224","name":"PAST CROIS/ALMOND/BUTTER 60X100GR","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"BRIDOR","format":"60X100GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P225","name":"PAST BRIOCH CINN 52435 BRI 30X130G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"BRIDOR","format":"30X130GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P226","name":"PAST DAN GRK YOG/CHERRY 60X115G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"BRIDOR","format":"60X115GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P227","name":"PAST CROIS APPL/BUTTER 60X113G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"BRIDOR","format":"60X113GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P228","name":"PAST DAN TWIST CHOC 40648 70X90G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"BRIDOR","format":"70X90GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P229","name":"KOULOURI/CREAM CHEESE 50X190G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"ALFA","format":"50X190GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P230","name":"PASTRY FETA CHEESE RND 45X220GR","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"7 DAYS","format":"45X220GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P231","name":"PASTRY SPINACH IND RND 45X220GR","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"7 DAYS","format":"45X220GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P232","name":"PASTRY CREAM BOUGATSA 6X450G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"MIRON","format":"6X450GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P233","name":"PAST CHEESE TRIANGLE 40X230G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"MIRON","format":"40X230GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P234","name":"PAST SPINACH TRIANGLE 40X230","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"MIRON","format":"40X230GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P235","name":"OIL SPRAY PAN COAT NO STICK 6X396G","category":"BAKE GOODS \u0026OTHERS(FROZEN)","brand":"DAWN","format":"6X396G","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P236","name":"PRVT ICE CREAM MIX VAN 229075 9X2L","category":"DAIRY","brand":"NATREL","format":"9X2LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P237","name":"PRVT ICE CREAM MIX CHOC 230075 9X2L","category":"DAIRY","brand":"NATREL","format":"9X2LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P238","name":"CREAM 10% PARMALAT 100X15ML","category":"DAIRY","brand":"PARMALAT","format":"100X15ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P239","name":"CREAM 35% (WHIP) LACTANTIA 1L","category":"DAIRY","brand":"PARMALAT","format":"1L","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P240","name":"PRVT MILK HOMO 2L","category":"DAIRY","brand":"NATREL","format":"2LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P241","name":"CREAM 10% LACTANTIA 1L","category":"DAIRY","brand":"PARMALAT","format":"1L","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P242","name":"MILK 2% PARMALAT 100X15ML","category":"DAIRY","brand":"PARMALAT","format":"100X15ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P243","name":"WHIP CREAM AEROSOL 19% 12X225G","category":"DAIRY","brand":"SAPUTO","format":"12X225GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P244","name":"MILK SKIM MICROFILTERED 2L","category":"DAIRY","brand":"SAPUTO","format":"2LT","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P245","name":"FRIES POTATO POMPOMS 3135 6X5LB","category":"BREAKFAST/LUNCH","brand":"MCCAIN","format":"6X5LB","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P246","name":"COFF ILLY GRAIN 2X3K","category":"illy coffee","brand":"ILLY","format":"2X3KG","description":"","unit":"Can","stock":2,"min":1,"max":5,"orderFor":"Niraj","image":"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQY3DdlSRN1UDsfHhFAeVkNqdSGxoGcrgI6TREirgWFew\u0026s"},{"id":"P247","name":"COFF ILLY GRD 48X64G","category":"illy coffee","brand":"ILLY","format":"48X64GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P248","name":"CAFIZA POWDER LANIEL 20OZ","category":"illy coffee","brand":"URNEX","format":"1X20OZ","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P249","name":"TABZ COFFEE CLEANING TABLETS 120UN","category":"illy coffee","brand":"URNEX","format":"120UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P250","name":"PUFFS COFF BEAN DECAF ILLY 4X1.5K","category":"illy coffee","brand":"ILLY","format":"4X1.5KG","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P251","name":"CONT 24 OZ KRAFT RND 59RC 300UN","category":"Poutine Products","brand":"SERV-A INC","format":"300UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P252","name":"LID 16-24 OZ PP* PP57-59 300UN","category":"Poutine Products","brand":"SERV-A INC","format":"300UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P253","name":"CHEESE CURDS KGL SML FRSH 50X80G","category":"Poutine Products","brand":"SAPUTO","format":"50X80GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P254","name":"FRIES TATERCHEF 3/8 COAT 6X4.5LB","category":"Poutine Products","brand":"MCCAIN","format":"6X4.5LB","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P255","name":"CUTLERY FORK POL WH MED PYL PP* 1M","category":"Poutine Products","brand":"POLAR","format":"1000UN","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P256","name":"PUFFS POUTINE SAUCE 12X480G","category":"Poutine Products","brand":"MR.PUFFS","format":"12X480GM","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P257","name":"CANDY NERDS RAINBOW N390-100 2X5LB","category":"Nerds\u0026Kool Aid","brand":"TR TOPPERS","format":"2X5LB","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P258","name":"KOOL-AID JAMMERS BL RASP 4X10X180ML","category":"Nerds\u0026Kool Aid","brand":"KOOL-AID","format":"4X10X180ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P259","name":"KOOL-AID JAMMERS CHERRY 4X10X180ML","category":"Nerds\u0026Kool Aid","brand":"KOOL-AID","format":"4X10X180ML","description":"","unit":"Case","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P260","name":"PUFFS DIP CINNAMON BUN 6X1K","category":"ICE CREAM/SLUSH","brand":"","format":"","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P261","name":"PUFFS NEW DOME LIDS PLASTIC 16OZ 1M","category":"BEVERAGE SUPPLIES","brand":"","format":"","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P262","name":"PUFFS COULIS CHERRY 5X1L","category":"PUFFS TOPPINGS","brand":"","format":"","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P263","name":"PUFFS TOPP MAPLE 5X1L","category":"PUFFS TOPPINGS","brand":"","format":"","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P264","name":"PUFFS COULIS RASPBERRY 5X1L","category":"PUFFS TOPPINGS","brand":"","format":"","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P265","name":"PUFFS COULIS APPLE 5X1L","category":"PUFFS TOPPINGS","brand":"","format":"","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P266","name":"PUFFS BOXES SML NEW 200","category":"PACKAGING\u0026SUPPLIES","brand":"","format":"","description":"","unit":"Each","stock":1,"min":1,"max":5,"orderFor":"Niraj","image":""},{"id":"P267","name":"PUFFS BOXES MED NEW 100","category":"PACKAGING\u0026SUPPLIES","brand":"","format":"","description":"","unit":"Each","stock":4,"min":1,"max":5,"orderFor":"Niraj","image":""}]};
+
+const STORE_KEY = 'mrpuffs_inventory_v1';
+const GH_KEY = 'mrpuffs_github_v1';
+const ADMIN_PASSWORD = '55885';
+const PEOPLE = ['Niraj', 'Sagar'];
+
+let state = null;
+let currentTab = 'inventory';
+let editingId = null;
+let stockId = null;
+let pendingImport = null;
+let bulkFiles = [];
+
+/* storage that keeps working even if the browser blocks it (falls back to memory) */
+const memStore = {};
+const LS = {
+  get(k, s = 'localStorage') { try { return window[s].getItem(k); } catch (e) { return memStore[s + k] ?? null; } },
+  set(k, v, s = 'localStorage') { try { window[s].setItem(k, v); } catch (e) { memStore[s + k] = v; if (s === 'localStorage' && k === STORE_KEY && e.name === 'QuotaExceededError') throw e; } },
+  del(k, s = 'localStorage') { try { window[s].removeItem(k); } catch (e) {} delete memStore[s + k]; }
+};
+
+/* ===================== HELPERS ===================== */const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+const num = (v, d = 0) => { const n = parseFloat(v); return isNaN(n) ? d : n; };
+const getP = id => state.products.find(p => p.id === id);
+const cartItem = id => state.cart.find(c => c.id === id);
+const isLow = p => Number(p.stock) <= Number(p.min);
+const suggestQty = p => Math.max(1, Math.round(num(p.max, num(p.min) + 1) - num(p.stock)));
+const newId = () => 'P' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const person = v => /sag/i.test(String(v || '')) ? 'Sagar' : 'Niraj';
+
+function toast(msg, ms = 2500) {
+  const t = $('toast'); t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(t._h); t._h = setTimeout(() => t.style.opacity = 0, ms);
+}
+
+const CAT_ICONS = [[/packag/i,'fa-box'],[/ingredient/i,'fa-wheat-awn'],[/topping/i,'fa-cookie-bite'],[/ice cream|slush/i,'fa-ice-cream'],
+  [/beverage/i,'fa-mug-hot'],[/grab/i,'fa-bottle-water'],[/maint|clean/i,'fa-broom'],[/hygiene/i,'fa-pump-soap'],[/bake|frozen/i,'fa-bread-slice'],
+  [/dairy/i,'fa-cow'],[/breakfast|lunch/i,'fa-burger'],[/coffee/i,'fa-mug-saucer'],[/poutine/i,'fa-bowl-food'],[/nerds|kool/i,'fa-candy-cane']];
+const catIcon = c => (CAT_ICONS.find(([r]) => r.test(c)) || [0, 'fa-cube'])[1];
+const placeholder = (cat, size = 'text-4xl') => `<div class="w-full h-full flex items-center justify-center text-amber-300 ${size}"><i class="fa-solid ${catIcon(cat)}"></i></div>`;
+function imgErr(el) { el.outerHTML = placeholder(el.dataset.cat || '', el.dataset.size || 'text-4xl'); }
+function imgTag(p, cls = 'w-full h-full object-cover', size = 'text-4xl') {
+  return p.image ? `<img src="${esc(p.image)}" loading="lazy" class="${cls}" data-cat="${esc(p.category)}" data-size="${size}" onerror="imgErr(this)" referrerpolicy="no-referrer">` : placeholder(p.category, size);
+}
+
+/* ===================== STATE ===================== */
+function freshState() {
+  const d = JSON.parse(JSON.stringify(DEFAULT_DATA));
+  return { categories: d.categories, products: d.products, cart: [], log: [], updatedAt: Date.now() };
+}
+function loadState() {
+  try { const s = JSON.parse(LS.get(STORE_KEY)); if (s && Array.isArray(s.products)) return s; } catch (e) {}
+  return freshState();
+}
+let pushTimer = null;
+function save(skipSync) {
+  syncAutoCart();
+  state.updatedAt = Date.now();
+  try { LS.set(STORE_KEY, JSON.stringify(state)); }
+  catch (e) { toast('Browser storage is full. Upload photos to GitHub instead of saving them on this device.', 5000); }
+  if (!skipSync && gh().autosync && ghReady()) {
+    $('sync-status').textContent = 'Saving to GitHub...';
+    clearTimeout(pushTimer); pushTimer = setTimeout(() => pushToGitHub(true), 2000);
+  }
+  render();
+}
+function addLog(p, change, note) {
+  state.log.unshift({ t: Date.now(), name: p.name, change, stock: p.stock, note: note || '' });
+  state.log = state.log.slice(0, 300);
+}
+
+/* Low stock items are put in the cart automatically; restocked items are taken out again */
+function syncAutoCart() {
+  state.cart = state.cart.filter(c => getP(c.id));
+  state.products.forEach(p => {
+    const c = cartItem(p.id), low = isLow(p);
+    if (!low) {
+      p.skipAuto = false;
+      if (c && c.auto) state.cart = state.cart.filter(x => x !== c);
+    } else if (!c && !p.skipAuto) {
+      state.cart.push({ id: p.id, qty: suggestQty(p), auto: true, added: Date.now() });
+    } else if (c && c.auto && !c.edited) {
+      c.qty = suggestQty(p);
     }
+  });
+}
 
-    function renderProducts(items) {
-      const grid = document.getElementById('product-grid');
-      grid.innerHTML = items.map(p => `
-        <div onclick="openModal('${p.id}')" class="bg-white rounded-2xl shadow p-3 cursor-pointer hover:shadow-lg transition flex flex-col justify-between border border-gray-100 active:scale-95">
-          <img src="${p.imageUrl}" class="w-full h-28 object-cover rounded-xl mb-2 bg-gray-50" onerror="this.src='https://via.placeholder.com/150'">
-          <div>
-            <span class="text-[10px] font-bold text-amber-600 tracking-wider uppercase">${p.category}</span>
-            <h3 class="font-semibold text-sm leading-tight text-gray-800 line-clamp-2">${p.name}</h3>
-          </div>
-          <div class="mt-3 flex justify-between items-end border-t pt-2">
-            <div>
-              <p class="text-[10px] text-gray-400">In Stock</p>
-              <p class="text-base font-black ${p.stock <= 5 ? 'text-red-500' : 'text-gray-700'}">${p.stock} <span class="text-xs font-normal text-gray-500">${p.unit}</span></p>
-            </div>
-            <span class="w-8 h-8 rounded-full flex items-center justify-center ${currentMode === 'REMOVE' ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-600'}">
-              <i class="fa-solid ${currentMode === 'REMOVE' ? 'fa-minus' : 'fa-plus'}"></i>
-            </span>
-          </div>
+/* ===================== TABS ===================== */
+function switchTab(tab) {
+  currentTab = tab;
+  ['inventory', 'cart', 'import', 'admin'].forEach(t => $('view-' + t).classList.toggle('hidden', t !== tab));
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.className = 'tab-btn px-3 py-2 rounded-lg text-sm font-semibold relative ' + (b.dataset.tab === tab ? 'bg-amber-800' : 'bg-amber-500 hover:bg-amber-700');
+  });
+  if (tab === 'admin') renderAdmin();
+  render();
+  window.scrollTo(0, 0);
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab]'); if (t) switchTab(t.dataset.tab);
+  const c = e.target.closest('[data-close]'); if (c) closeModal(c.dataset.close);
+});
+function openModal(id) { $(id).classList.remove('hidden'); $(id).classList.add('flex'); }
+function closeModal(id) { $(id).classList.add('hidden'); $(id).classList.remove('flex'); }
+
+/* ===================== RENDER ===================== */
+function render() {
+  const low = state.products.filter(isLow).length;
+  $('stat-total').textContent = state.products.length;
+  $('stat-low').textContent = low;
+  $('stat-cart').textContent = state.cart.length;
+  $('cart-badge').textContent = state.cart.length;
+  $('cart-badge').style.display = state.cart.length ? 'flex' : 'none';
+  fillCategorySelects();
+  if (currentTab === 'inventory') renderInventory();
+  if (currentTab === 'cart') renderCart();
+}
+
+function fillCategorySelects() {
+  const cats = allCategories();
+  const sel = $('cat-filter'), cur = sel.value || 'all';
+  sel.innerHTML = `<option value="all">All categories</option>` + cats.map(c => {
+    const n = state.products.filter(p => p.category === c).length, l = state.products.filter(p => p.category === c && isLow(p)).length;
+    return `<option value="${esc(c)}">${esc(c)} (${n}${l ? ', ' + l + ' low' : ''})</option>`;
+  }).join('');
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : 'all';
+}
+function allCategories() {
+  const set = [...state.categories];
+  state.products.forEach(p => { if (p.category && !set.includes(p.category)) set.push(p.category); });
+  return set;
+}
+
+function renderInventory() {
+  const q = $('search-input').value.trim().toLowerCase();
+  const cat = $('cat-filter').value, st = $('status-filter').value;
+  const items = state.products.filter(p =>
+    (cat === 'all' || p.category === cat) &&
+    (st === 'all' || (st === 'low' && isLow(p)) || (st === 'ok' && !isLow(p)) || p.orderFor === st) &&
+    (!q || [p.name, p.brand, p.description, p.format, p.category].join(' ').toLowerCase().includes(q)));
+  const list = $('product-list');
+  if (!items.length) { list.innerHTML = `<p class="text-center text-gray-500 py-12">No products match.</p>`; return; }
+  const groups = allCategories().map(c => [c, items.filter(p => p.category === c)]).filter(g => g[1].length);
+  list.innerHTML = groups.map(([c, ps]) => `
+    <div class="mb-6">
+      <h2 class="sticky top-[72px] z-10 bg-yellow-300 text-gray-900 font-black uppercase tracking-wide text-sm px-3 py-2 rounded-lg shadow-sm mb-3">
+        <i class="fa-solid ${catIcon(c)} mr-2"></i>${esc(c)} <span class="font-semibold normal-case text-gray-700">· ${ps.length} items${ps.filter(isLow).length ? ' · <span class="text-red-700">' + ps.filter(isLow).length + ' low</span>' : ''}</span></h2>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">${ps.map(card).join('')}</div>
+    </div>`).join('');
+}
+
+function card(p) {
+  const low = isLow(p), c = cartItem(p.id);
+  const sub = [p.brand, p.format].filter(Boolean).join(' · ');
+  let bottom;
+  if (low && c) bottom = `<div class="mt-2 bg-red-600 text-white text-xs font-bold rounded-lg p-2 text-center"><i class="fa-solid fa-triangle-exclamation mr-1"></i>ORDER THIS · ${c.qty} in cart for ${esc(p.orderFor)}</div>`;
+  else if (low) bottom = `<button data-act="cart" data-id="${p.id}" class="mt-2 w-full bg-red-600 text-white text-xs font-bold rounded-lg p-2"><i class="fa-solid fa-triangle-exclamation mr-1"></i>ORDER THIS · Add to cart</button>`;
+  else if (c) bottom = `<button data-act="cart" data-id="${p.id}" class="mt-2 w-full bg-amber-100 text-amber-800 text-xs font-bold rounded-lg p-2"><i class="fa-solid fa-check mr-1"></i>In cart (${c.qty}) · remove</button>`;
+  else bottom = `<button data-act="cart" data-id="${p.id}" class="mt-2 w-full bg-gray-100 hover:bg-amber-100 text-gray-700 text-xs font-bold rounded-lg p-2"><i class="fa-solid fa-cart-plus mr-1"></i>Add to cart</button>`;
+  return `
+  <div class="bg-white rounded-2xl shadow p-3 flex flex-col border-2 border-transparent ${low ? 'low-card' : ''}">
+    <div class="img-wrap h-32 rounded-xl overflow-hidden bg-amber-50 mb-2 cursor-pointer ${low ? 'low-img' : ''}" data-act="edit" data-id="${p.id}">
+      ${imgTag(p)}
+      ${low ? `<span class="absolute top-2 left-2 z-10 bg-red-600 text-white text-[10px] font-black px-2 py-1 rounded shadow">LOW STOCK</span>` : ''}
+      <span class="absolute top-2 right-2 z-10 bg-white/90 text-gray-600 w-7 h-7 rounded-full flex items-center justify-center text-xs shadow"><i class="fa-solid fa-pen"></i></span>
+    </div>
+    <h3 class="font-semibold text-sm leading-tight line-clamp-2" title="${esc(p.name)}">${esc(p.name)}</h3>
+    ${sub ? `<p class="text-[11px] text-gray-500 truncate">${esc(sub)}</p>` : ''}
+    ${p.description ? `<p class="text-[11px] text-gray-600 line-clamp-2 mt-0.5">${esc(p.description)}</p>` : ''}
+    <div class="mt-auto pt-2">
+      <div class="flex items-center justify-between border-t pt-2">
+        <button data-act="dec" data-id="${p.id}" class="w-9 h-9 rounded-full bg-red-100 text-red-600 font-bold active:scale-90"><i class="fa-solid fa-minus"></i></button>
+        <button data-act="stock" data-id="${p.id}" class="text-center leading-none">
+          <span class="block text-xl font-black ${low ? 'text-red-600' : 'text-gray-800'}">${p.stock}</span>
+          <span class="text-[10px] text-gray-500">${esc(p.unit || '')} in stock</span>
+        </button>
+        <button data-act="inc" data-id="${p.id}" class="w-9 h-9 rounded-full bg-green-100 text-green-700 font-bold active:scale-90"><i class="fa-solid fa-plus"></i></button>
+      </div>
+      <div class="flex justify-between items-center text-[11px] text-gray-500 mt-2">
+        <span>Min <b class="text-gray-700">${p.min}</b> · Max <b class="text-gray-700">${p.max}</b></span>
+        <span class="px-2 py-0.5 rounded-full font-semibold ${p.orderFor === 'Sagar' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}">${esc(p.orderFor)}</span>
+      </div>
+      ${bottom}
+    </div>
+  </div>`;
+}
+
+$('product-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const p = getP(b.dataset.id); if (!p) return;
+  const act = b.dataset.act;
+  if (act === 'inc' || act === 'dec') changeStock(p, act === 'inc' ? 1 : -1);
+  else if (act === 'stock') openStockModal(p);
+  else if (act === 'edit') openProductModal(p.id);
+  else if (act === 'cart') toggleCart(p);
+});
+['search-input'].forEach(id => $(id).addEventListener('input', renderInventory));
+['cat-filter', 'status-filter'].forEach(id => $(id).addEventListener('change', renderInventory));
+$('stat-low-btn').onclick = () => { $('status-filter').value = 'low'; $('cat-filter').value = 'all'; renderInventory(); };
+
+function changeStock(p, delta, note) {
+  const before = num(p.stock);
+  p.stock = Math.max(0, before + delta);
+  if (p.stock === before) return;
+  addLog(p, p.stock - before, note);
+  const wasLow = before <= p.min;
+  save();
+  if (!wasLow && isLow(p)) toast(`${p.name} is low. Added to the order cart for ${p.orderFor}.`, 3500);
+}
+function toggleCart(p) {
+  const c = cartItem(p.id);
+  if (c) { state.cart = state.cart.filter(x => x !== c); if (isLow(p)) p.skipAuto = true; toast('Removed from cart'); }
+  else { p.skipAuto = false; state.cart.push({ id: p.id, qty: suggestQty(p), auto: false, added: Date.now() }); toast(`Added to cart for ${p.orderFor}`); }
+  save();
+}
+
+/* ===================== STOCK MODAL ===================== */
+function openStockModal(p) {
+  stockId = p.id;
+  $('sm-name').textContent = p.name;
+  $('sm-current').textContent = `In stock: ${p.stock} ${p.unit || ''} · Min ${p.min} · Max ${p.max}`;
+  $('sm-qty').value = 1;
+  openModal('stock-modal'); $('sm-qty').select();
+}
+document.querySelectorAll('[data-smstep]').forEach(b => b.onclick = () => {
+  $('sm-qty').value = Math.max(0, num($('sm-qty').value) + num(b.dataset.smstep));
+});
+$('sm-in').onclick = () => { const p = getP(stockId); changeStock(p, Math.abs(num($('sm-qty').value)), 'Stock in'); closeModal('stock-modal'); };
+$('sm-out').onclick = () => { const p = getP(stockId); changeStock(p, -Math.abs(num($('sm-qty').value)), 'Stock out'); closeModal('stock-modal'); };
+$('sm-set').onclick = () => { const p = getP(stockId); changeStock(p, Math.max(0, num($('sm-qty').value)) - num(p.stock), 'Count set'); closeModal('stock-modal'); };
+
+/* ===================== PRODUCT MODAL ===================== */
+function openProductModal(id) {
+  editingId = id || null;
+  const p = id ? getP(id) : { name: '', category: $('cat-filter').value !== 'all' ? $('cat-filter').value : state.categories[0], description: '', brand: '', format: '', unit: 'Case', stock: 0, min: 1, max: 5, orderFor: 'Niraj', image: '' };
+  $('pm-title').textContent = id ? 'Edit product' : 'New product';
+  $('pm-name').value = p.name; $('pm-desc').value = p.description || ''; $('pm-brand').value = p.brand || '';
+  $('pm-format').value = p.format || ''; $('pm-unit').value = p.unit || ''; $('pm-stock').value = p.stock;
+  $('pm-min').value = p.min; $('pm-max').value = p.max; $('pm-orderfor').value = p.orderFor || 'Niraj';
+  $('pm-image').value = p.image || ''; $('pm-upmsg').textContent = ''; $('pm-file').value = '';
+  $('pm-category').innerHTML = allCategories().map(c => `<option>${esc(c)}</option>`).join('') + `<option value="__new">+ New category...</option>`;
+  $('pm-category').value = p.category; $('pm-newcat').classList.add('hidden'); $('pm-newcat').value = '';
+  $('pm-delete').classList.toggle('hidden', !id);
+  updatePreview();
+  openModal('product-modal');
+}
+function updatePreview() {
+  $('pm-preview').innerHTML = imgTag({ image: $('pm-image').value.trim(), category: $('pm-category').value }, 'w-full h-full object-cover', 'text-3xl');
+}
+$('pm-image').addEventListener('input', updatePreview);
+$('pm-category').addEventListener('change', () => { $('pm-newcat').classList.toggle('hidden', $('pm-category').value !== '__new'); updatePreview(); });
+$('add-product-btn').onclick = () => openProductModal(null);
+
+$('product-form').addEventListener('submit', e => {
+  e.preventDefault();
+  let cat = $('pm-category').value;
+  if (cat === '__new') { cat = $('pm-newcat').value.trim(); if (!cat) return toast('Type the new category name'); if (!state.categories.includes(cat)) state.categories.push(cat); }
+  const data = {
+    name: $('pm-name').value.trim(), category: cat, description: $('pm-desc').value.trim(), brand: $('pm-brand').value.trim(),
+    format: $('pm-format').value.trim(), unit: $('pm-unit').value.trim(), stock: Math.max(0, num($('pm-stock').value)),
+    min: Math.max(0, num($('pm-min').value)), max: Math.max(0, num($('pm-max').value)), orderFor: $('pm-orderfor').value, image: $('pm-image').value.trim()
+  };
+  if (data.max && data.max < data.min) return toast('Max quantity must be at least the min quantity');
+  if (editingId) {
+    const p = getP(editingId);
+    if (data.stock !== p.stock) addLog(p, data.stock - p.stock, 'Edited');
+    Object.assign(p, data);
+    const c = cartItem(p.id); if (c && c.auto && !c.edited) c.qty = suggestQty(p);
+  } else {
+    const p = { id: newId(), ...data }; state.products.push(p); addLog(p, p.stock, 'New product');
+  }
+  closeModal('product-modal'); save(); toast('Saved');
+});
+$('pm-delete').onclick = () => {
+  const p = getP(editingId); if (!p || !confirm(`Delete "${p.name}" from the inventory?`)) return;
+  state.products = state.products.filter(x => x !== p); state.cart = state.cart.filter(c => c.id !== p.id);
+  closeModal('product-modal'); save(); toast('Product deleted');
+};
+/* ----- camera: phones/tablets open the camera app; computers use the webcam inside the page ----- */
+const isTouchDevice = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+let camStream = null;
+$('pm-camera-btn').onclick = async () => {
+  if (isTouchDevice() || !navigator.mediaDevices?.getUserMedia) { $('pm-camera').value = ''; $('pm-camera').click(); return; }
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+    $('cam-video').srcObject = camStream; openModal('camera-modal');
+  } catch (err) {
+    toast('Could not open the camera (' + (err.name || 'blocked') + '). Choose a photo instead.', 4000);
+    $('pm-file').value = ''; $('pm-file').click();
+  }
+};
+function stopCamera() { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; closeModal('camera-modal'); }
+$('cam-cancel').onclick = stopCamera;
+$('cam-close').onclick = stopCamera;
+$('cam-snap').onclick = () => {
+  const v = $('cam-video'), c = document.createElement('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+  c.toBlob(blob => { stopCamera(); if (blob) handlePhoto(new File([blob], 'camera.jpg', { type: 'image/jpeg' })); }, 'image/jpeg', 0.9);
+};
+$('pm-camera').addEventListener('change', e => { const f = e.target.files[0]; if (f) handlePhoto(f); });
+$('pm-file').addEventListener('change', e => { const f = e.target.files[0]; if (f) handlePhoto(f); });
+
+async function handlePhoto(f) {
+  const name = $('pm-name').value.trim() || f.name;
+  $('pm-upmsg').textContent = 'Preparing photo...';
+  try {
+    const dataUrl = await compressImage(f, 900, 0.82);
+    if (!ghReady()) {
+      if (!confirm('GitHub is not set up yet (Admin page). Keep this photo on this device only for now?')) { $('pm-upmsg').textContent = ''; return; }
+      const small = await compressImage(f, 400, 0.7);
+      $('pm-image').value = small; $('pm-upmsg').textContent = 'Saved on this device only. Set up GitHub in Admin to share photos.';
+    } else {
+      $('pm-upmsg').textContent = 'Uploading to GitHub...';
+      const url = await uploadImageToGitHub(dataUrl, name);
+      $('pm-image').value = url; $('pm-upmsg').innerHTML = '<span class="text-green-700 font-semibold">Uploaded to GitHub. Press Save product.</span>';
+    }
+    updatePreview();
+  } catch (err) { $('pm-upmsg').innerHTML = `<span class="text-red-600">${esc(err.message)}</span>`; }
+}
+
+function compressImage(file, maxSize, quality) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => reject(new Error('Could not read this image file'));
+    img.src = url;
+  });
+}
+
+/* ===================== CART ===================== */
+function renderCart() {
+  const el = $('cart-content');
+  if (!state.cart.length) { el.innerHTML = `<div class="bg-white rounded-2xl shadow p-10 text-center text-gray-500"><i class="fa-solid fa-cart-shopping text-4xl mb-3 text-gray-300"></i><p>Cart is empty. Nothing is below its minimum.</p></div>`; return; }
+  el.innerHTML = PEOPLE.map(who => {
+    const rows = state.cart.map(c => ({ c, p: getP(c.id) })).filter(r => r.p && r.p.orderFor === who)
+      .sort((a, b) => allCategories().indexOf(a.p.category) - allCategories().indexOf(b.p.category) || a.p.name.localeCompare(b.p.name));
+    return `
+    <div class="bg-white rounded-2xl shadow mb-5 overflow-hidden">
+      <div class="flex flex-wrap justify-between items-center gap-2 px-4 py-3 ${who === 'Sagar' ? 'bg-purple-600' : 'bg-blue-600'} text-white">
+        <h3 class="font-bold text-lg"><i class="fa-solid fa-user mr-2"></i>Order for ${who} <span class="font-normal text-sm">· ${rows.length} items</span></h3>
+        <div class="flex gap-2 no-print">
+          <button data-cartall="copy" data-who="${who}" class="px-3 py-1.5 bg-white/20 rounded-lg text-sm font-semibold"><i class="fa-solid fa-copy mr-1"></i>Copy list</button>
+          <button data-cartall="receive" data-who="${who}" class="px-3 py-1.5 bg-white/20 rounded-lg text-sm font-semibold"><i class="fa-solid fa-truck-ramp-box mr-1"></i>Receive all</button>
         </div>
-      `).join('');
+      </div>
+      ${rows.length ? `<div class="overflow-x-auto"><table class="w-full text-sm">
+        <thead class="bg-gray-50 text-gray-500 text-xs uppercase"><tr>
+          <th class="p-2 text-left">Product</th><th class="p-2">In stock</th><th class="p-2">Min / Max</th><th class="p-2">Order qty</th><th class="p-2 no-print">Order for</th><th class="p-2 no-print"></th></tr></thead>
+        <tbody>${rows.map(({ c, p }) => `
+          <tr class="border-t ${isLow(p) ? 'bg-red-50' : ''}">
+            <td class="p-2"><div class="flex items-center gap-2">
+              <div class="img-wrap w-12 h-12 rounded-lg overflow-hidden bg-amber-50 shrink-0 ${isLow(p) ? 'low-img' : ''}">${imgTag(p, 'w-full h-full object-cover', 'text-xl')}</div>
+              <div><p class="font-semibold leading-tight">${esc(p.name)}</p><p class="text-xs text-gray-500">${esc(p.category)}${p.format ? ' · ' + esc(p.format) : ''}
+                ${c.auto ? ' · <span class="text-red-600 font-semibold">auto: low stock</span>' : ' · added by hand'}</p></div></div></td>
+            <td class="p-2 text-center font-bold ${isLow(p) ? 'text-red-600' : ''}">${p.stock}</td>
+            <td class="p-2 text-center text-gray-500">${p.min} / ${p.max}</td>
+            <td class="p-2 text-center"><input type="number" min="1" value="${c.qty}" data-cartqty="${p.id}" class="w-20 p-1 border rounded text-center font-bold"></td>
+            <td class="p-2 text-center no-print"><select data-cartwho="${p.id}" class="p-1 border rounded">${PEOPLE.map(x => `<option ${x === p.orderFor ? 'selected' : ''}>${x}</option>`).join('')}</select></td>
+            <td class="p-2 text-right whitespace-nowrap no-print">
+              <button data-cartrow="receive" data-id="${p.id}" title="Received: add to stock" class="px-2 py-1 bg-green-100 text-green-700 rounded font-semibold text-xs"><i class="fa-solid fa-check"></i> Received</button>
+              <button data-cartrow="remove" data-id="${p.id}" title="Remove" class="px-2 py-1 bg-gray-100 text-gray-600 rounded text-xs"><i class="fa-solid fa-xmark"></i></button></td>
+          </tr>`).join('')}</tbody></table></div>` : `<p class="p-4 text-gray-500 text-sm">Nothing to order for ${who}.</p>`}
+    </div>`;
+  }).join('');
+}
+$('cart-content').addEventListener('change', e => {
+  const q = e.target.dataset.cartqty, w = e.target.dataset.cartwho;
+  if (q) { const c = cartItem(q); c.qty = Math.max(1, num(e.target.value, 1)); c.edited = true; save(); }
+  if (w) { getP(w).orderFor = e.target.value; save(); }
+});
+$('cart-content').addEventListener('click', e => {
+  const b = e.target.closest('[data-cartrow],[data-cartall]'); if (!b) return;
+  if (b.dataset.cartrow) {
+    const p = getP(b.dataset.id), c = cartItem(p.id);
+    if (b.dataset.cartrow === 'receive') receive(p, c);
+    else { state.cart = state.cart.filter(x => x !== c); if (isLow(p)) p.skipAuto = true; }
+    save();
+  } else {
+    const who = b.dataset.who, rows = state.cart.filter(c => getP(c.id)?.orderFor === who);
+    if (b.dataset.cartall === 'copy') {
+      const txt = `Mr. Puffs order - ${who} - ${new Date().toLocaleDateString()}\n` + rows.map(c => { const p = getP(c.id); return `${c.qty} x ${p.name}${p.format ? ' (' + p.format + ')' : ''}`; }).join('\n');
+      navigator.clipboard.writeText(txt).then(() => toast('Order list copied'), () => prompt('Copy this list:', txt));
+    } else if (rows.length && confirm(`Mark all ${rows.length} items for ${who} as received? Their order qty is added to stock.`)) {
+      rows.forEach(c => receive(getP(c.id), c)); save(); toast('Stock updated');
     }
+  }
+});
+function receive(p, c) {
+  const before = p.stock; p.stock = num(p.stock) + num(c.qty);
+  addLog(p, p.stock - before, 'Order received');
+  state.cart = state.cart.filter(x => x !== c);
+}
+$('cart-export').onclick = () => {
+  const wb = XLSX.utils.book_new();
+  PEOPLE.forEach(who => {
+    const rows = state.cart.map(c => ({ c, p: getP(c.id) })).filter(r => r.p && r.p.orderFor === who)
+      .map(({ c, p }) => ({ 'Product Name': p.name, Category: p.category, Brand: p.brand, Format: p.format, 'In Stock': p.stock, 'Min Qty': p.min, 'Max Qty': p.max, 'Order Qty': c.qty, 'Order For': who }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ 'Product Name': 'Nothing to order' }]), who);
+  });
+  XLSX.writeFile(wb, `MrPuffs-Order-${new Date().toISOString().slice(0, 10)}.xlsx`);
+};
 
-    function filterProducts() {
-      const q = document.getElementById('search-input').value.toLowerCase();
-      const filtered = products.filter(p => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
-      renderProducts(filtered);
+/* ===================== IMPORT / EXPORT ===================== */
+const COLS = {
+  name: /^(product\s*name|name|item|item\s*name|product|description|desc)$/i,
+  description: /^(description|desc|details|notes?)$/i,
+  category: /categ/i, image: /image|photo|picture|img/i,
+  stock: /^(qty|quantity|in\s*stock|stock|on\s*hand|current\s*qty|quantity\s*in\s*stock)$/i,
+  min: /min/i, max: /max/i, orderFor: /order\s*for|orderfor|buyer|ordered\s*by|responsible/i,
+  unit: /^unit/i, brand: /brand/i, format: /format|pack|size/i
+};
+function mapHeader(row) {
+  const m = {}, h = row.map(x => String(x ?? '').trim());
+  const find = (re, skip = []) => h.findIndex((v, i) => v && re.test(v) && !skip.includes(i));
+  const pn = find(/product\s*name|item\s*name|^name$|^item$|^product$/i);
+  m.name = pn >= 0 ? pn : find(/^(description|desc)$/i);
+  const used = [m.name];
+  for (const k of ['category', 'image', 'min', 'max', 'orderFor', 'unit', 'brand', 'format', 'stock', 'description']) {
+    const i = find(COLS[k], used); if (i >= 0) { m[k] = i; used.push(i); }
+  }
+  return m;
+}
+$('import-file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+    const hi = rows.findIndex(r => r.some(v => /product\s*name|^name$|^description$|^item/i.test(String(v).trim())));
+    if (hi < 0) throw new Error('Could not find a "Product Name" column in the first sheet.');
+    const m = mapHeader(rows[hi]);
+    const items = [], cats = [];
+    let cat = '';
+    for (const r of rows.slice(hi + 1)) {
+      const filled = r.map((v, i) => [String(v).trim(), i]).filter(([v]) => v !== '');
+      if (!filled.length) continue;
+      if (filled.length === 1 && isNaN(Number(filled[0][0])) && (m.category === undefined || filled[0][1] !== m.name)) { cat = filled[0][0].replace(/\s+/g, ' '); if (!cats.includes(cat)) cats.push(cat); continue; }
+      const g = k => m[k] === undefined ? '' : String(r[m[k]] ?? '').trim();
+      const name = g('name').replace(/\s+/g, ' '); if (!name) continue;
+      items.push({ name, category: g('category') || cat || 'Uncategorized', description: g('description'), image: g('image'),
+        stock: g('stock'), min: g('min'), max: g('max'), orderFor: g('orderFor'), unit: g('unit'), brand: g('brand'), format: g('format') });
     }
-
-    function setMode(mode) {
-      currentMode = mode;
-      const btnOut = document.getElementById('mode-out');
-      const btnIn = document.getElementById('mode-in');
-      if (mode === 'REMOVE') {
-        btnOut.className = "flex-1 py-2 px-4 rounded-lg font-bold text-sm bg-red-600 text-white shadow";
-        btnIn.className = "flex-1 py-2 px-4 rounded-lg font-bold text-sm text-gray-600";
-      } else {
-        btnIn.className = "flex-1 py-2 px-4 rounded-lg font-bold text-sm bg-green-600 text-white shadow";
-        btnOut.className = "flex-1 py-2 px-4 rounded-lg font-bold text-sm text-gray-600";
-      }
-      renderProducts(products);
+    if (!items.length) throw new Error('No product rows found.');
+    pendingImport = { items, cats };
+    const existing = new Set(state.products.map(p => norm(p.name)));
+    const upd = items.filter(i => existing.has(norm(i.name))).length;
+    $('import-preview').innerHTML = `
+      <div class="border rounded-xl p-3 bg-amber-50">
+        <p class="font-semibold mb-2">Found ${items.length} products in ${new Set(items.map(i => i.category)).size} categories · ${items.length - upd} new · ${upd} already in the list</p>
+        <div class="overflow-x-auto max-h-64"><table class="text-xs w-full"><thead><tr class="text-left text-gray-500"><th class="p-1">Name</th><th class="p-1">Category</th><th class="p-1">Qty</th><th class="p-1">Min</th><th class="p-1">Max</th><th class="p-1">Order for</th><th class="p-1">Image</th></tr></thead>
+        <tbody>${items.slice(0, 15).map(i => `<tr class="border-t"><td class="p-1">${esc(i.name)}</td><td class="p-1">${esc(i.category)}</td><td class="p-1">${esc(i.stock)}</td><td class="p-1">${esc(i.min)}</td><td class="p-1">${esc(i.max)}</td><td class="p-1">${esc(i.orderFor)}</td><td class="p-1">${i.image ? 'yes' : ''}</td></tr>`).join('')}</tbody></table>
+        ${items.length > 15 ? `<p class="text-xs text-gray-500 mt-1">...and ${items.length - 15} more</p>` : ''}</div>
+        <button id="import-confirm" class="mt-3 px-4 py-2 bg-amber-600 text-white rounded-lg font-semibold">Import ${items.length} products</button>
+        <button id="import-cancel" class="mt-3 px-4 py-2 bg-gray-200 rounded-lg font-semibold">Cancel</button>
+      </div>`;
+    $('import-confirm').onclick = doImport;
+    $('import-cancel').onclick = () => { pendingImport = null; $('import-preview').innerHTML = ''; $('import-file').value = ''; };
+  } catch (err) { $('import-preview').innerHTML = `<p class="text-red-600 text-sm">${esc(err.message)}</p>`; }
+});
+function doImport() {
+  const { items, cats } = pendingImport;
+  const replace = document.querySelector('[name=import-mode]:checked').value === 'replace';
+  if (replace && !confirm('Replace ALL current products with this file? Current stock and cart will be cleared.')) return;
+  if (replace) { state.products = []; state.cart = []; state.categories = []; }
+  [...cats, ...items.map(i => i.category)].forEach(c => { if (c && !state.categories.includes(c)) state.categories.push(c); });
+  let added = 0, updated = 0;
+  items.forEach(i => {
+    const p = state.products.find(x => norm(x.name) === norm(i.name));
+    const vals = { category: i.category };
+    ['description', 'image', 'unit', 'brand', 'format'].forEach(k => { if (i[k]) vals[k] = i[k]; });
+    ['stock', 'min', 'max'].forEach(k => { if (i[k] !== '') vals[k] = Math.max(0, num(i[k])); });
+    if (i.orderFor) vals.orderFor = person(i.orderFor);
+    if (p) { Object.assign(p, vals); updated++; }
+    else {
+      const np = { id: newId(), name: i.name, description: '', brand: '', format: '', unit: 'Case', stock: 0, min: 1, max: 5, orderFor: 'Niraj', image: '', ...vals };
+      if (i.max === '') np.max = Math.max(np.min + 1, np.stock, 5);
+      state.products.push(np); added++;
     }
+  });
+  pendingImport = null; $('import-preview').innerHTML = ''; $('import-file').value = '';
+  save(); toast(`Imported: ${added} added, ${updated} updated`, 4000); switchTab('inventory');
+}
+$('template-btn').onclick = () => {
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['Product Name', 'Category', 'Description', 'Image Link', 'Quantity', 'Min Quantity', 'Max Quantity', 'Order For', 'Unit', 'Brand', 'Format'],
+    ['PUFFS SPREAD LOTUS 13K', 'PUFFS TOPPINGS', 'Lotus spread for puffs', 'https://example.com/lotus.jpg', 2, 1, 4, 'Niraj', 'Each', 'MIRON', '13KG'],
+    ['PUFFS FLOUR 20K', 'PUFFS INGREDIENTS', '', '', 3, 2, 6, 'Sagar', 'Bag', 'ADM', '20KG']]);
+  ws['!cols'] = [{ wch: 36 }, { wch: 22 }, { wch: 28 }, { wch: 34 }, { wch: 9 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 8 }, { wch: 12 }, { wch: 10 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Products');
+  XLSX.writeFile(wb, 'MrPuffs-Import-Template.xlsx');
+};
+$('export-inv-btn').onclick = () => {
+  const rows = state.products.map(p => ({ 'Product Name': p.name, Category: p.category, Description: p.description, 'Image Link': p.image && !p.image.startsWith('data:') ? p.image : '',
+    Quantity: p.stock, 'Min Quantity': p.min, 'Max Quantity': p.max, 'Order For': p.orderFor, Unit: p.unit, Brand: p.brand, Format: p.format, Status: isLow(p) ? 'LOW - ORDER' : 'OK' }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Inventory');
+  XLSX.writeFile(wb, `MrPuffs-Inventory-${new Date().toISOString().slice(0, 10)}.xlsx`);
+};
 
-    function openModal(id) {
-      selectedProduct = products.find(p => p.id === id);
-      document.getElementById('modal-item-name').innerText = `${selectedProduct.name} (${selectedProduct.stock} ${selectedProduct.unit} available)`;
-      document.getElementById('modal-qty').value = 1;
-      
-      const confirmBtn = document.getElementById('confirm-btn');
-      if(currentMode === 'REMOVE') {
-        document.getElementById('modal-title').innerText = "Take Stock Out";
-        confirmBtn.innerText = "Confirm Withdraw";
-        confirmBtn.className = "w-full py-3 bg-red-600 text-white font-bold rounded-xl shadow-lg hover:bg-red-700";
-      } else {
-        document.getElementById('modal-title').innerText = "Receive Vendor Stock";
-        confirmBtn.innerText = "Confirm Restock";
-        confirmBtn.className = "w-full py-3 bg-green-600 text-white font-bold rounded-xl shadow-lg hover:bg-green-700";
-      }
-      document.getElementById('qty-modal').classList.remove('hidden');
-    }
+/* ----- bulk photo upload ----- */
+function bestMatch(fileName) {
+  const toks = s => String(s).toLowerCase().replace(/\.[a-z0-9]+$/, '').split(/[^a-z0-9]+/).filter(t => t.length > 1);
+  const ft = toks(fileName); if (!ft.length) return '';
+  let best = '', score = 0;
+  state.products.forEach(p => {
+    const pt = toks(p.name), hit = ft.filter(t => pt.includes(t)).length;
+    const s = hit / ft.length + hit / (pt.length || 1) * 0.5;
+    if (hit && s > score) { score = s; best = p.id; }
+  });
+  return score >= 0.5 ? best : '';
+}
+$('bulk-images').addEventListener('change', e => {
+  bulkFiles = [...e.target.files].map(f => ({ file: f, id: bestMatch(f.name), url: URL.createObjectURL(f), status: '' }));
+  renderBulk();
+});
+function renderBulk() {
+  const opts = state.products.slice().sort((a, b) => a.name.localeCompare(b.name));
+  $('bulk-list').innerHTML = bulkFiles.map((b, i) => `
+    <div class="flex items-center gap-3 border rounded-lg p-2">
+      <img src="${b.url}" class="w-14 h-14 object-cover rounded">
+      <div class="flex-grow min-w-0"><p class="text-xs text-gray-500 truncate">${esc(b.file.name)}</p>
+        <select data-bulk="${i}" class="w-full p-1 border rounded text-sm"><option value="">-- pick product --</option>${opts.map(p => `<option value="${p.id}" ${p.id === b.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+      <span class="text-xs w-24 text-right">${b.status}</span>
+    </div>`).join('') + (bulkFiles.length ? `<button id="bulk-go" class="px-4 py-2 bg-amber-600 text-white rounded-lg font-semibold"><i class="fa-solid fa-cloud-arrow-up mr-1"></i>Upload ${bulkFiles.length} photos to GitHub</button>` : '');
+  document.querySelectorAll('[data-bulk]').forEach(s => s.onchange = () => bulkFiles[s.dataset.bulk].id = s.value);
+  const go = $('bulk-go'); if (go) go.onclick = runBulk;
+}
+async function runBulk() {
+  if (!ghReady()) return toast('Set up GitHub in the Admin page first', 4000);
+  let ok = 0;
+  for (const b of bulkFiles) {
+    const p = getP(b.id); if (!p || b.status.includes('✓')) { if (!p) b.status = 'skipped'; renderBulk(); continue; }
+    b.status = 'uploading...'; renderBulk();
+    try { p.image = await uploadImageToGitHub(await compressImage(b.file, 900, 0.82), p.name); b.status = '<span class="text-green-700">✓ done</span>'; ok++; }
+    catch (err) { b.status = '<span class="text-red-600">failed</span>'; console.error(err); }
+    renderBulk();
+  }
+  save(); toast(`${ok} photos uploaded`, 3500);
+}
 
-    function closeModal() {
-      document.getElementById('qty-modal').classList.add('hidden');
-    }
+/* ===================== GITHUB ===================== */
+function gh() { try { return JSON.parse(LS.get(GH_KEY)) || {}; } catch (e) { return {}; } }
+function ghReady() { const s = gh(); return !!(s.owner && s.repo && s.token); }
+function ghHeaders(raw) { return { 'Authorization': 'Bearer ' + gh().token, 'Accept': raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }; }
+function ghUrl(path) { const s = gh(); return `https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/contents/${path.split('/').map(encodeURIComponent).join('/')}`; }
+const branch = () => gh().branch || 'main';
+async function ghError(r) { let m = r.status + ''; try { m += ' ' + (await r.json()).message; } catch (e) {} return new Error('GitHub: ' + m); }
+async function ghPut(path, base64, message) {
+  let sha;
+  const g = await fetch(ghUrl(path) + '?ref=' + encodeURIComponent(branch()), { headers: ghHeaders(), cache: 'no-store' });
+  if (g.ok) sha = (await g.json()).sha; else if (g.status !== 404) throw await ghError(g);
+  const r = await fetch(ghUrl(path), { method: 'PUT', headers: ghHeaders(), body: JSON.stringify({ message, content: base64, branch: branch(), ...(sha ? { sha } : {}) }) });
+  if (!r.ok) throw await ghError(r);
+  return r.json();
+}
+async function uploadImageToGitHub(dataUrl, name) {
+  const s = gh();
+  const slug = String(name).toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'photo';
+  const path = `${(s.folder || 'images').replace(/^\/|\/$/g, '')}/${slug}-${Date.now()}.jpg`;
+  await ghPut(path, dataUrl.split(',')[1], `Add photo: ${name}`);
+  return `https://raw.githubusercontent.com/${s.owner}/${s.repo}/${branch()}/${path}`;
+}
+const toB64 = str => { const bytes = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); };
+async function pushToGitHub(quiet) {
+  try {
+    const s = gh();
+    await ghPut(s.datapath || 'data/inventory.json', toB64(JSON.stringify(state, null, 1)), `Inventory update ${new Date().toLocaleString()}`);
+    $('sync-status').textContent = 'Saved to GitHub ' + new Date().toLocaleTimeString();
+    if (!quiet) toast('Inventory saved to GitHub');
+    return true;
+  } catch (err) { $('sync-status').textContent = 'GitHub save failed'; if (!quiet) throw err; console.error(err); toast('GitHub save failed: ' + err.message, 5000); return false; }
+}
+async function pullFromGitHub() {
+  const s = gh();
+  const r = await fetch(ghUrl(s.datapath || 'data/inventory.json') + '?ref=' + encodeURIComponent(branch()), { headers: ghHeaders(true), cache: 'no-store' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw await ghError(r);
+  const data = await r.json();
+  if (!data || !Array.isArray(data.products)) throw new Error('The inventory file on GitHub is not valid');
+  return data;
+}
 
-    function adjustQty(val) {
-      const input = document.getElementById('modal-qty');
-      let current = parseInt(input.value) || 1;
-      if (current + val >= 1) input.value = current + val;
-    }
+/* ===================== ADMIN ===================== */
+function renderAdmin() {
+  const unlocked = LS.get('mrpuffs_admin','sessionStorage') === '1';
+  $('admin-locked').classList.toggle('hidden', unlocked);
+  $('admin-panel').classList.toggle('hidden', !unlocked);
+  if (!unlocked) { $('admin-pass').value = ''; setTimeout(() => $('admin-pass').focus(), 50); return; }
+  const s = gh();
+  $('gh-owner').value = s.owner || ''; $('gh-repo').value = s.repo || ''; $('gh-branch').value = s.branch || 'main';
+  $('gh-folder').value = s.folder || 'images'; $('gh-datapath').value = s.datapath || 'data/inventory.json';
+  $('gh-token').value = s.token || ''; $('gh-autosync').checked = !!s.autosync;
+  const opts = allCategories().map(c => `<option>${esc(c)}</option>`).join('');
+  $('bulk-cat').innerHTML = opts; $('mm-cat').innerHTML = opts;
+  $('log-list').innerHTML = state.log.length ? state.log.slice(0, 100).map(l => `
+    <div class="flex justify-between border-b py-1 gap-2"><span class="truncate">${esc(l.name)} <span class="text-gray-400">${esc(l.note)}</span></span>
+    <span class="whitespace-nowrap"><b class="${l.change < 0 ? 'text-red-600' : 'text-green-700'}">${l.change > 0 ? '+' : ''}${l.change}</b> → ${l.stock} <span class="text-gray-400 text-xs">${new Date(l.t).toLocaleString()}</span></span></div>`).join('') : '<p class="text-gray-500">No changes yet.</p>';
+}
+function tryLogin() {
+  if ($('admin-pass').value === ADMIN_PASSWORD) { LS.set('mrpuffs_admin','1','sessionStorage'); $('admin-err').classList.add('hidden'); renderAdmin(); }
+  else $('admin-err').classList.remove('hidden');
+}
+$('admin-login').onclick = tryLogin;
+$('admin-pass').addEventListener('keydown', e => { if (e.key === 'Enter') tryLogin(); });
+$('admin-logout').onclick = () => { LS.del('mrpuffs_admin','sessionStorage'); renderAdmin(); };
+function readGhForm() {
+  return { owner: $('gh-owner').value.trim(), repo: $('gh-repo').value.trim(), branch: $('gh-branch').value.trim() || 'main',
+    folder: $('gh-folder').value.trim() || 'images', datapath: $('gh-datapath').value.trim() || 'data/inventory.json',
+    token: $('gh-token').value.trim(), autosync: $('gh-autosync').checked };
+}
+const ghMsg = (m, ok) => $('gh-msg').innerHTML = `<span class="${ok ? 'text-green-700' : 'text-red-600'}">${esc(m)}</span>`;
+$('gh-save').onclick = () => { LS.set(GH_KEY, JSON.stringify(readGhForm())); ghMsg('Settings saved on this device.', true); };
+$('gh-test').onclick = async () => {
+  LS.set(GH_KEY, JSON.stringify(readGhForm()));
+  const s = gh(); ghMsg('Testing...', true);
+  try {
+    const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}`, { headers: ghHeaders() });
+    if (!r.ok) throw await ghError(r);
+    const j = await r.json();
+    if (j.permissions && !j.permissions.push) return ghMsg('Connected, but this token cannot write to the repository. Give it Contents: Read and write.', false);
+    ghMsg(`Connected to ${j.full_name}${j.private ? ' (private: photo links will only show for people signed in to GitHub with access. A public repository is recommended.)' : ' (public)'}.`, !j.private);
+  } catch (err) { ghMsg(err.message, false); }
+};
+$('gh-push').onclick = async () => {
+  LS.set(GH_KEY, JSON.stringify(readGhForm())); if (!ghReady()) return ghMsg('Fill in owner, repository and token first.', false);
+  ghMsg('Saving...', true); try { await pushToGitHub(); ghMsg('Inventory saved to GitHub.', true); } catch (err) { ghMsg(err.message, false); }
+};
+$('gh-pull').onclick = async () => {
+  LS.set(GH_KEY, JSON.stringify(readGhForm())); if (!ghReady()) return ghMsg('Fill in owner, repository and token first.', false);
+  try {
+    const d = await pullFromGitHub();
+    if (!d) return ghMsg('No inventory file on GitHub yet. Press "Save inventory to GitHub" first.', false);
+    if (!confirm(`Replace the inventory on this device with the GitHub copy (${d.products.length} products, saved ${new Date(d.updatedAt).toLocaleString()})?`)) return;
+    state = d; save(true); renderAdmin(); ghMsg('Loaded from GitHub.', true);
+  } catch (err) { ghMsg(err.message, false); }
+};
+$('bulk-assign').onclick = () => {
+  const c = $('bulk-cat').value, w = $('bulk-person').value;
+  const ps = state.products.filter(p => p.category === c); ps.forEach(p => p.orderFor = w);
+  save(); toast(`${ps.length} products in ${c} now ordered by ${w}`);
+};
+$('mm-apply').onclick = () => {
+  const c = $('mm-cat').value, mn = $('mm-min').value, mx = $('mm-max').value;
+  if (mn === '' && mx === '') return toast('Enter a min or max value');
+  if (mn !== '' && mx !== '' && num(mx) < num(mn)) return toast('Max must be at least min');
+  const ps = state.products.filter(p => p.category === c);
+  ps.forEach(p => { if (mn !== '') p.min = num(mn); if (mx !== '') p.max = num(mx); });
+  save(); toast(`Updated ${ps.length} products in ${c}`);
+};
+$('reset-btn').onclick = () => {
+  if (!confirm('Reset to the original product list? Stock counts, photos and the cart on this device will be replaced.')) return;
+  state = freshState(); save(); toast('Reset done');
+};
 
-    async function submitStockAdjustment() {
-      const qty = parseInt(document.getElementById('modal-qty').value);
-      if (!qty || qty <= 0) return;
-
-      const payload = {
-        action: "UPDATE_STOCK",
-        id: selectedProduct.id,
-        type: currentMode,
-        quantity: qty
-      };
-
-      closeModal();
-      
-      // Optimistic UI update
-      selectedProduct.stock = currentMode === "REMOVE" ? selectedProduct.stock - qty : selectedProduct.stock + qty;
-      renderProducts(products);
-
-      await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify(payload)
-      });
-
-      fetchProducts(); // Refresh from source
-    }
-
-    async function handleAddProduct(e) {
-      e.preventDefault();
-      const btn = document.getElementById('save-btn');
-      btn.innerText = "Saving...";
-      btn.disabled = true;
-
-      const payload = {
-        action: "ADD_PRODUCT",
-        name: document.getElementById('new-name').value,
-        category: document.getElementById('new-category').value,
-        stock: document.getElementById('new-stock').value,
-        unit: document.getElementById('new-unit').value,
-        imageUrl: document.getElementById('new-image').value
-      };
-
-      await fetch(SCRIPT_URL, {
-        method: "POST",
-        body: JSON.stringify(payload)
-      });
-
-      document.getElementById('add-product-form').reset();
-      btn.innerText = "Save Product";
-      btn.disabled = false;
-      switchTab('inventory');
-      fetchProducts();
-    }
-
-    function switchTab(tab) {
-      if(tab === 'inventory') {
-        document.getElementById('view-inventory').classList.remove('hidden');
-        document.getElementById('view-add-product').classList.add('hidden');
-        document.getElementById('tab-inv-btn').className = "px-4 py-2 bg-amber-700 rounded-lg text-sm font-semibold hover:bg-amber-800";
-        document.getElementById('tab-add-btn').className = "px-4 py-2 bg-amber-500 rounded-lg text-sm font-semibold hover:bg-amber-800";
-      } else {
-        document.getElementById('view-inventory').classList.add('hidden');
-        document.getElementById('view-add-product').classList.remove('hidden');
-        document.getElementById('tab-inv-btn').className = "px-4 py-2 bg-amber-500 rounded-lg text-sm font-semibold hover:bg-amber-800";
-        document.getElementById('tab-add-btn').className = "px-4 py-2 bg-amber-700 rounded-lg text-sm font-semibold hover:bg-amber-800";
-      }
-    }
-  </script>
+/* ===================== START ===================== */
+(async function init() {
+  state = loadState();
+  syncAutoCart();
+  switchTab('inventory');
+  if (ghReady() && gh().autosync) {
+    $('sync-status').textContent = 'Loading from GitHub...';
+    try {
+      const d = await pullFromGitHub();
+      if (d && (d.updatedAt || 0) > (state.updatedAt || 0)) { state = d; save(true); }
+      $('sync-status').textContent = 'Synced with GitHub';
+    } catch (err) { $('sync-status').textContent = 'Could not reach GitHub, using this device'; console.error(err); }
+  }
+})();
+</script>
 </body>
 </html>
