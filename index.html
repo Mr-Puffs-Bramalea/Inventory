@@ -12,7 +12,7 @@
 <style>
   body{-webkit-tap-highlight-color:transparent}
   /* keeps Admin-only parts hidden even if the style library fails to load (only these, so menus are not affected) */
-  #admin-value.hidden,#home-admin.hidden,#admin-panel.hidden,#pm-price-wrap.hidden{display:none!important}
+  #admin-value.hidden,#home-admin.hidden,#admin-panel.hidden,#pm-price-wrap.hidden,#import-panel.hidden,#pm-delete.hidden{display:none!important}
   .img-wrap{position:relative}
   /* low stock: no red highlight (removed on request) */
   @keyframes pulseRed{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.45)}50%{box-shadow:0 0 0 6px rgba(220,38,38,0)}}
@@ -152,7 +152,16 @@
   </section>
 
   <!-- ============ IMPORT ============ -->
-  <section id="view-import" class="hidden space-y-5">
+  <section id="view-import" class="hidden">
+    <div id="import-locked" class="max-w-sm mx-auto bg-white p-6 rounded-2xl shadow text-center">
+      <i class="fa-solid fa-lock text-4xl text-amber-600 mb-3"></i>
+      <h2 class="text-lg font-bold mb-1">Add / Import</h2>
+      <p class="text-sm text-gray-500 mb-3">Adding and importing products needs the Admin password.</p>
+      <input type="password" id="import-pass" inputmode="numeric" placeholder="Admin password" class="w-full p-3 border rounded-lg text-center text-lg mb-3">
+      <button id="import-login" class="w-full py-3 bg-amber-600 text-white font-bold rounded-xl">Unlock</button>
+      <p id="import-err" class="text-red-600 text-sm mt-2 hidden">Wrong password</p>
+    </div>
+    <div id="import-panel" class="hidden space-y-5">
     <div class="bg-white p-5 rounded-2xl shadow flex flex-wrap justify-between gap-3 items-center">
       <div><h2 class="text-lg font-bold"><i class="fa-solid fa-plus text-amber-600 mr-2"></i>Add one product</h2><p class="text-sm text-gray-500">Name, price, photo, min/max and who orders it.</p></div>
       <button id="add-product-btn" class="px-5 py-3 bg-amber-600 text-white rounded-xl font-bold"><i class="fa-solid fa-plus mr-1"></i>New product</button>
@@ -179,6 +188,7 @@
       <p class="text-sm text-gray-500 mb-3">Pick several photos. Each one is matched to a product by its file name (for example <i>puffs-spread-lotus.jpg</i>). Check the matches, then upload. GitHub must be set up in Admin.</p>
       <input type="file" id="bulk-images" accept="image/*" multiple class="text-sm mb-3">
       <div id="bulk-list" class="space-y-2"></div>
+    </div>
     </div>
   </section>
 
@@ -268,6 +278,28 @@ service cloud.firestore {
           <button id="gh-pull" class="px-4 py-2 bg-blue-600 text-white rounded-lg font-semibold"><i class="fa-solid fa-cloud-arrow-down mr-1"></i>Restore from backup</button>
         </div>
         <p id="gh-msg" class="text-sm mt-3"></p>
+      </div>
+
+      <!-- Update the app itself -->
+      <div class="bg-white p-5 rounded-2xl shadow">
+        <h3 class="font-bold mb-1"><i class="fa-solid fa-rocket mr-2 text-amber-600"></i>Update the app on GitHub</h3>
+        <p class="text-sm text-gray-500 mb-3">Puts a new version of this app online. Choose the new <b>MrPuffs-Inventory.html</b> file and it replaces <b>index.html</b> in the repository below
+          (it can be a different GitHub account from the photos). GitHub Pages shows the new version about 1 minute later.</p>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="text-sm font-medium">GitHub username / owner<input id="app-owner" class="w-full p-2 border rounded-lg mt-1" placeholder="other-account"></label>
+          <label class="text-sm font-medium">Repository name<input id="app-repo" class="w-full p-2 border rounded-lg mt-1" placeholder="repository-with-index-html"></label>
+          <label class="text-sm font-medium">Branch<input id="app-branch" class="w-full p-2 border rounded-lg mt-1" placeholder="main"></label>
+          <label class="text-sm font-medium">File in the repository<input id="app-path" class="w-full p-2 border rounded-lg mt-1" placeholder="index.html"></label>
+          <label class="text-sm font-medium sm:col-span-2">Token for that account (Contents: Read and write on that repository)
+            <input id="app-token" type="password" class="w-full p-2 border rounded-lg mt-1" placeholder="github_pat_... (leave empty to use the photo token above)"></label>
+        </div>
+        <div class="flex flex-wrap gap-2 mt-4 items-center">
+          <button id="app-save" class="px-4 py-2 bg-amber-600 text-white rounded-lg font-semibold">Save settings</button>
+          <button id="app-test" class="px-4 py-2 bg-gray-700 text-white rounded-lg font-semibold">Test connection</button>
+          <label class="px-4 py-2 bg-green-600 text-white rounded-lg font-semibold cursor-pointer"><i class="fa-solid fa-upload mr-1"></i>Choose new app file &amp; upload
+            <input id="app-file" type="file" accept=".html,text/html" class="hidden"></label>
+        </div>
+        <p id="app-msg" class="text-sm mt-3"></p>
       </div>
 
       <div class="grid md:grid-cols-2 gap-5">
@@ -771,6 +803,8 @@ function render() {
   if (currentTab === 'home') renderHome();
   if (currentTab === 'inventory') renderInventory();
   if (currentTab === 'cart') renderCart();
+  $('import-locked').classList.toggle('hidden', isAdmin());
+  $('import-panel').classList.toggle('hidden', !isAdmin());
 }
 
 function renderHome() {
@@ -994,14 +1028,20 @@ function openProductModal(id) {
   $('pm-image').value = p.image || ''; $('pm-upmsg').textContent = ''; $('pm-file').value = '';
   $('pm-category').innerHTML = allCategories().map(c => `<option>${esc(c)}</option>`).join('') + `<option value="__new">+ New category...</option>`;
   $('pm-category').value = p.category; $('pm-newcat').classList.add('hidden'); $('pm-newcat').value = '';
-  $('pm-delete').classList.toggle('hidden', !id);
+  $('pm-delete').classList.toggle('hidden', !id || !isAdmin());
   updatePreview();
   openModal('product-modal');
 }
 function updatePreview() { $('pm-preview').innerHTML = imgTag({ image: $('pm-image').value.trim(), category: $('pm-category').value }, 'w-full h-full object-cover', 'text-3xl'); }
 $('pm-image').addEventListener('input', updatePreview);
 $('pm-category').addEventListener('change', () => { $('pm-newcat').classList.toggle('hidden', $('pm-category').value !== '__new'); updatePreview(); });
-$('add-product-btn').onclick = () => openProductModal(null);
+$('add-product-btn').onclick = () => { if (!isAdmin()) return toast('Admin password needed to add products'); openProductModal(null); };
+function tryImportLogin() {
+  if ($('import-pass').value.trim() === ADMIN_PASSWORD) { $('import-err').classList.add('hidden'); $('import-pass').value = ''; setAdmin(true, 'Admin unlocked'); }
+  else { $('import-err').classList.remove('hidden'); $('import-pass').value = ''; $('import-pass').focus(); }
+}
+$('import-login').onclick = tryImportLogin;
+$('import-pass').addEventListener('keydown', e => { if (e.key === 'Enter') tryImportLogin(); });
 
 $('product-form').addEventListener('submit', e => {
   e.preventDefault();
@@ -1346,6 +1386,52 @@ async function pullFromGitHub() {
   return data;
 }
 
+/* ===================== UPDATE THE APP FILE ON GITHUB (can be another account / repository) ===================== */
+const APP_GH_KEY = 'mrpuffs_app_github_v1';
+function appGh() { try { return JSON.parse(LS.get(APP_GH_KEY)) || {}; } catch (e) { return {}; } }
+function readAppForm() {
+  return { owner: $('app-owner').value.trim(), repo: $('app-repo').value.trim(), branch: $('app-branch').value.trim() || 'main',
+    path: ($('app-path').value.trim() || 'index.html').replace(/^\/+/, ''), token: $('app-token').value.trim() };
+}
+const appMsg = (m, ok) => $('app-msg').innerHTML = `<span class="${ok ? 'text-green-700' : 'text-red-600'}">${m}</span>`;
+function appSettings() {
+  const a = readAppForm(); LS.set(APP_GH_KEY, JSON.stringify(a));
+  const token = a.token || gh().token;
+  if (!a.owner || !a.repo || !token) throw new Error('Fill in owner, repository and a token first.');
+  const base = `https://api.github.com/repos/${encodeURIComponent(a.owner)}/${encodeURIComponent(a.repo)}`;
+  const headers = { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+  return { a, base, headers };
+}
+$('app-save').onclick = () => { LS.set(APP_GH_KEY, JSON.stringify(readAppForm())); appMsg('Settings saved on this device.', true); };
+$('app-test').onclick = async () => {
+  try {
+    const { a, base, headers } = appSettings(); appMsg('Testing...', true);
+    const r = await fetch(base, { headers }); if (!r.ok) throw await ghError(r);
+    const j = await r.json();
+    if (j.permissions && !j.permissions.push) return appMsg('Connected, but this token cannot write. Give it Contents: Read and write.', false);
+    const f = await fetch(`${base}/contents/${a.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(a.branch)}`, { headers, cache: 'no-store' });
+    appMsg(`Connected to <b>${esc(j.full_name)}</b>. ${f.ok ? esc(a.path) + ' found: it will be replaced.' : esc(a.path) + ' does not exist yet: it will be created.'}`, true);
+  } catch (err) { appMsg(esc(err.message), false); }
+};
+$('app-file').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  try {
+    const { a, base, headers } = appSettings();
+    const text = await file.text();
+    if (!/Mr\. Puffs Inventory/.test(text) || !/DEFAULT_DATA/.test(text)) throw new Error('This does not look like the Mr. Puffs Inventory app file. Nothing was uploaded.');
+    if (!confirm(`Upload "${file.name}" (${Math.round(file.size / 1024)} KB) as ${a.path} in ${a.owner}/${a.repo}? The live app will change for everyone.`)) return;
+    appMsg('Uploading...', true);
+    const url = `${base}/contents/${a.path.split('/').map(encodeURIComponent).join('/')}`;
+    let sha; const g = await fetch(`${url}?ref=${encodeURIComponent(a.branch)}`, { headers, cache: 'no-store' });
+    if (g.ok) sha = (await g.json()).sha; else if (g.status !== 404) throw await ghError(g);
+    const r = await fetch(url, { method: 'PUT', headers, body: JSON.stringify({ message: `Update app ${new Date().toLocaleString()}`, content: toB64(text), branch: a.branch, ...(sha ? { sha } : {}) }) });
+    if (!r.ok) throw await ghError(r);
+    const j = await r.json();
+    const pages = `https://${a.owner.toLowerCase()}.github.io/${a.repo}/`;
+    appMsg(`Uploaded. <a class="underline" target="_blank" rel="noopener" href="${esc(j.commit?.html_url || '#')}">See the change on GitHub</a> · Live app (about 1 minute): <a class="underline" target="_blank" rel="noopener" href="${esc(pages)}">${esc(pages)}</a>`, true);
+  } catch (err) { appMsg(esc(err.message), false); }
+});
+
 /* ===================== ADMIN ===================== */
 const adminUnlocked = () => isAdmin();
 function renderAdmin() {
@@ -1357,6 +1443,9 @@ function renderAdmin() {
   $('gh-owner').value = s.owner || ''; $('gh-repo').value = s.repo || ''; $('gh-branch').value = s.branch || 'main';
   $('gh-folder').value = s.folder || 'images'; $('gh-datapath').value = s.datapath || 'data/inventory.json';
   $('gh-token').value = s.token || ''; $('gh-autosync').checked = !!s.autosync;
+  const a = appGh();
+  $('app-owner').value = a.owner || ''; $('app-repo').value = a.repo || ''; $('app-branch').value = a.branch || 'main';
+  $('app-path').value = a.path || 'index.html'; $('app-token').value = a.token || '';
   $('fb-project').textContent = FIREBASE_CONFIG.projectId;
   $('fb-enabled').checked = LS.get(FB_OFF_KEY) !== '1';
   $('fb-status').textContent = $('sync-pill').textContent;
